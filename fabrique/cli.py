@@ -10,6 +10,7 @@ from fabrique.script import (
     corriger_script_pour_duree,
     demander_validation,
     generer_script,
+    nb_mots_total,
     reecrire_script,
     sauvegarder_script,
 )
@@ -36,8 +37,28 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     return args
 
 
+# Au-delà de ce multiple du budget de mots, le script est considéré "nettement" trop
+# long et redemandé silencieusement, sans être montré ni générer de voix.
+SEUIL_DEPASSEMENT_MOTS = 1.5
+MAX_REGENERATIONS_SILENCIEUSES = 2
+
+
+def _regenerer_si_trop_long(plans, sujet: str, duree: float):
+    budget = config.budget_mots(duree)
+    essais = 0
+    while nb_mots_total(plans) > budget * SEUIL_DEPASSEMENT_MOTS and essais < MAX_REGENERATIONS_SILENCIEUSES:
+        log_etape(
+            f"Script trop long ({nb_mots_total(plans)} mots pour un budget de {budget}) "
+            "— nouvelle génération avant affichage..."
+        )
+        plans = generer_script(sujet, duree)
+        essais += 1
+    return plans
+
+
 def _valider_script(plans, sujet: str, duree: float):
     while True:
+        plans = _regenerer_si_trop_long(plans, sujet, duree)
         afficher_script(plans)
         reponse = demander_validation()
         if reponse == "v":
