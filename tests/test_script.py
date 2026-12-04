@@ -153,9 +153,23 @@ def test_generer_script_transmet_la_duree_visee_au_prompt(anthropic_cls):
     assert "45" in kwargs["system"]
 
 
+@patch("fabrique.script.config.ANTHROPIC_API_KEY", "fausse-cle")
+@patch("fabrique.script.Anthropic")
+def test_generer_script_transmet_un_budget_de_mots_et_un_plafond_de_plans(anthropic_cls):
+    anthropic_cls.return_value.messages.create.return_value = _fausse_reponse(_bloc_text(TEXTE_EXEMPLE))
+
+    generer_script("les abeilles", duree=15)
+
+    _, kwargs = anthropic_cls.return_value.messages.create.call_args
+    systeme = kwargs["system"]
+    # 15s x 3.0 mots/s = 45 mots ; 15 // 4 = 3 plans.
+    assert "45" in systeme
+    assert "3" in systeme
+
+
 def test_estimer_duree_secondes_a_partir_du_nombre_de_mots():
-    plans = [Plan(numero=1, texte="un deux trois quatre cinq")]  # 5 mots
-    # MOTS_PAR_SECONDE = 2.5 -> 5 / 2.5 = 2.0 secondes
+    plans = [Plan(numero=1, texte="un deux trois quatre cinq six")]  # 6 mots
+    # MOTS_PAR_SECONDE = 3.0 (calibré sur des mesures réelles) -> 6 / 3.0 = 2.0 secondes
     assert estimer_duree_secondes(plans) == 2.0
 
 
@@ -175,7 +189,13 @@ def test_afficher_script_montre_le_visuel_de_chaque_plan(capsys):
 
 
 def test_estimer_duree_secondes_ignore_le_texte_du_visuel():
-    plans = [Plan(numero=1, texte="un deux trois quatre cinq", visuel="dix mots dans le visuel ne comptent pas du tout pour la duree")]
+    plans = [
+        Plan(
+            numero=1,
+            texte="un deux trois quatre cinq six",
+            visuel="dix mots dans le visuel ne comptent pas du tout pour la duree",
+        )
+    ]
     assert estimer_duree_secondes(plans) == 2.0
 
 
@@ -193,6 +213,10 @@ def test_corriger_script_pour_duree_indique_l_ecart_mesure(anthropic_cls):
     consigne = kwargs["messages"][0]["content"]
     assert "42.3" in consigne
     assert "30" in consigne
+    # "ancien texte trop long" = 4 mots ; la consigne doit donner le compte actuel ET le
+    # compte visé (budget_mots(30) = 90), pas seulement "raccourcis".
+    assert "4 mots" in consigne
+    assert "90" in consigne
 
 
 def test_sauvegarder_puis_charger_script_redonne_les_memes_plans(tmp_path):

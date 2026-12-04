@@ -14,8 +14,12 @@ Découpe toujours ta réponse en plans numérotés. Pour chaque plan, donne exac
 PLAN <n>: le texte à dire à voix haute, une phrase ou un groupe de phrases courtes.
 VISUEL <n>: une description visuelle courte (une phrase), uniquement des objets concrets,
 des écrans, un bureau ou des icônes — jamais de personnage, jamais de scène narrative.
-Vise une durée totale d'environ {duree} secondes de voix off (environ {duree} × 2,5 mots,
-en comptant uniquement le texte des lignes PLAN). N'écris rien d'autre que les lignes PLAN et VISUEL."""
+
+Contrainte stricte : le texte de toutes les lignes PLAN réunies ne doit pas dépasser {budget_mots} mots
+au total, répartis sur au maximum {nb_plans_max} plans, pour une durée de voix off visée d'environ
+{duree:.0f} secondes (à raison d'environ {mots_par_seconde:.1f} mots par seconde). Ce budget de mots
+est un plafond à respecter strictement : rester en dessous vaut mieux que le dépasser.
+N'écris rien d'autre que les lignes PLAN et VISUEL."""
 
 
 @dataclass
@@ -34,7 +38,12 @@ def _appeler_anthropic(sujet: str, duree: float, consigne_supplementaire: str = 
         reponse = client.messages.create(
             model=MODELE,
             max_tokens=600,
-            system=PROMPT_SYSTEME.format(duree=duree),
+            system=PROMPT_SYSTEME.format(
+                duree=duree,
+                budget_mots=config.budget_mots(duree),
+                nb_plans_max=config.nb_plans_max(duree),
+                mots_par_seconde=config.MOTS_PAR_SECONDE,
+            ),
             messages=[{"role": "user", "content": f"Sujet : {sujet}\n{consigne_supplementaire}"}],
             # claude-haiku-5-5 réfléchit par défaut (bloc "thinking" avant le texte) ; inutile
             # pour un script court, et les tokens de réflexion grignoteraient max_tokens.
@@ -116,13 +125,18 @@ def reecrire_script(sujet: str, plans_precedents: list[Plan], duree: float = con
 def corriger_script_pour_duree(
     sujet: str, plans_precedents: list[Plan], duree_visee: float, duree_mesuree: float
 ) -> list[Plan]:
-    """Réécrit le script en indiquant l'écart de durée mesuré, pour que le nouveau texte
-    vise plus précisément la durée demandée (PLAN Phase 2, P2-C7)."""
+    """Réécrit le script en indiquant le nombre de mots actuel et le nombre de mots visé
+    (pas seulement "raccourcis"), pour que le nouveau texte vise plus précisément la durée
+    demandée (PLAN Phase 2, P2-C7)."""
+    nb_mots_actuel = nb_mots_total(plans_precedents)
+    nb_mots_vise = config.budget_mots(duree_visee)
     ancien = "\n".join(f"PLAN {p.numero}: {p.texte}" for p in plans_precedents)
     consigne = (
-        f"Le script précédent correspondait à une voix off de {duree_mesuree:.1f} secondes "
-        f"pour une durée visée de {duree_visee:.0f} secondes. Réécris-le entièrement en ajustant "
-        f"la longueur du texte pour viser {duree_visee:.0f} secondes :\n{ancien}"
+        f"Le script précédent faisait {nb_mots_actuel} mots pour une voix off mesurée à "
+        f"{duree_mesuree:.1f} secondes, alors que la cible est {duree_visee:.0f} secondes "
+        f"(environ {nb_mots_vise} mots). Réécris-le entièrement en visant environ {nb_mots_vise} mots "
+        f"au total pour le texte des lignes PLAN, répartis sur au maximum {config.nb_plans_max(duree_visee)} "
+        f"plans :\n{ancien}"
     )
     texte_brut = _appeler_anthropic(sujet, duree_visee, consigne)
     plans = _parser_plans(texte_brut)
@@ -133,11 +147,14 @@ def corriger_script_pour_duree(
     return plans
 
 
+def nb_mots_total(plans: list[Plan]) -> int:
+    return sum(len(plan.texte.split()) for plan in plans)
+
+
 def estimer_duree_secondes(plans: list[Plan]) -> float:
-    """Estimation grossière à partir du nombre de mots, avant toute génération de voix
+    """Estimation à partir du nombre de mots, avant toute génération de voix
     (PLAN Phase 2, P2-C6) — sert à limiter le nombre de voix à régénérer inutilement."""
-    nb_mots = sum(len(plan.texte.split()) for plan in plans)
-    return nb_mots / config.MOTS_PAR_SECONDE
+    return nb_mots_total(plans) / config.MOTS_PAR_SECONDE
 
 
 def sauvegarder_script(plans: list[Plan], dossier: Path) -> Path:
