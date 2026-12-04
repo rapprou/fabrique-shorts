@@ -2,7 +2,7 @@ import argparse
 import sys
 
 from fabrique import config, workdir
-from fabrique.images import generer_images_pour_plans
+from fabrique.images import demander_validation_images, generer_images_pour_plans
 from fabrique.logs import FournisseurError, log_erreur, log_etape
 from fabrique.music import choisir_musique
 from fabrique.script import (
@@ -115,6 +115,13 @@ def main(argv: list[str] | None = None) -> int:
 
         log_etape("Génération des images...")
         chemins_images = generer_images_pour_plans(plans, dossier)
+
+        log_etape("Validation des images...")
+        if not demander_validation_images(chemins_images):
+            print(
+                "Production arrêtée : au moins une image a été refusée. Aucune vidéo n'a été produite."
+            )
+            return 0
 
         log_etape("Sélection de la musique...")
         chemin_musique = choisir_musique()

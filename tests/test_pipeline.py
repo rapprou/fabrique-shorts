@@ -19,6 +19,7 @@ def _patches_bout_en_bout():
         # 2 plans × 15s = 30s, égal à la durée par défaut : reste dans la tolérance, pas de correction déclenchée.
         patch("fabrique.cli.duree_audio", return_value=15.0),
         patch("fabrique.cli.generer_images_pour_plans", return_value={1: "img1", 2: "img2"}),
+        patch("fabrique.cli.demander_validation_images", return_value=True),
         patch("fabrique.cli.choisir_musique", return_value=None),
         patch("fabrique.cli.assembler_video", side_effect=fausse_assembler_video),
     ]
@@ -45,8 +46,8 @@ def test_valider_le_script_produit_une_video_et_affiche_le_chemin(tmp_path, caps
     dossier = fichiers_produits[0].parent
     script_sauvegarde = json.loads((dossier / "script.json").read_text(encoding="utf-8"))
     assert script_sauvegarde == [
-        {"numero": 1, "texte": "Un plan"},
-        {"numero": 2, "texte": "Un autre plan"},
+        {"numero": 1, "texte": "Un plan", "visuel": ""},
+        {"numero": 2, "texte": "Un autre plan", "visuel": ""},
     ]
 
 
