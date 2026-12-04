@@ -10,7 +10,8 @@ Décisions durables qui s'appliquent à toutes les phases :
 - **Fournisseurs configurables** : dès son intégration, chaque fournisseur est sélectionné par un réglage de configuration — même quand une seule option existe au départ — afin de pouvoir en changer sans toucher au reste du parcours.
 - **Dossier de travail** : un dossier par vidéo, nommé d'après la date et le sujet, contenant script, voix, images, musique retenue et vidéo finale. Structure fixe dès la phase 1, réutilisée par la logique de reprise en phase 4.
 - **Format vidéo** : vertical 9:16, sous-titres incrustés obligatoires sur toute la durée — invariant dès la première vidéo produite, jamais une option.
-- **Point d'arrêt unique** : le script est le seul moment d'interruption (valider / réécrire / abandonner) ; aucune génération de voix ou d'image n'a lieu avant validation.
+- **Point d'arrêt unique pour le script** : le script est le seul moment d'interruption sur le texte (valider / réécrire / abandonner) ; aucune génération de voix ou d'image n'a lieu avant validation.
+- **Sécurité des images** : le modèle d'images ne reçoit jamais la narration d'un plan, seulement une description visuelle dédiée (objets concrets, pas de personnage par défaut) produite par le modèle de script et validée en même temps que le texte. Le filtre de sécurité du fournisseur est toujours forcé, jamais laissé à une valeur par défaut implicite, et une image signalée n'est jamais utilisée. Chaque image est ensuite montrée et doit être explicitement acceptée avant l'assemblage — second point d'arrêt, distinct de celui du script.
 - **Séquencement** : les phases s'enchaînent strictement, chacune bloquée par la précédente — aucun travail en parallèle entre phases.
 
 ---
@@ -21,7 +22,7 @@ Décisions durables qui s'appliquent à toutes les phases :
 
 ### Ce qu'on livre
 
-Depuis un sujet donné en argument, l'outil génère un script découpé en plans, l'affiche pour validation (valider / réécrire / abandonner), puis — une fois validé — produit pour chaque plan une image et une voix off avec la voix par défaut, incruste les sous-titres, ajoute une musique de fond si un morceau est disponible dans le dossier prévu, assemble le tout en vidéo verticale 9:16, et affiche le chemin du fichier produit. Aucun réglage n'est proposé à ce stade : durée fixée à 30 secondes, voix unique, langue française.
+Depuis un sujet donné en argument, l'outil génère un script découpé en plans — pour chacun, un texte à dire et une description visuelle dédiée, sans personnage par défaut — l'affiche pour validation (valider / réécrire / abandonner), puis — une fois validé — produit pour chaque plan une image (à partir de la description visuelle, jamais de la narration) et une voix off avec la voix par défaut. Chaque image est montrée et doit être explicitement acceptée avant de poursuivre. L'outil incruste ensuite les sous-titres, ajoute une musique de fond si un morceau est disponible dans le dossier prévu, assemble le tout en vidéo verticale 9:16, et affiche le chemin du fichier produit. Aucun réglage n'est proposé à ce stade : durée fixée à 30 secondes, voix unique, langue française.
 
 ### Critères d'acceptation
 
@@ -40,6 +41,9 @@ Depuis un sujet donné en argument, l'outil génère un script découpé en plan
 ### Invariants
 
 - Aucune génération de voix ni d'image n'a lieu avant validation explicite du script.
+- Le prompt envoyé au fournisseur d'images ne contient jamais la narration d'un plan telle quelle : il utilise uniquement la description visuelle dédiée (objets concrets, écrans, bureau, icônes — sans personnage par défaut).
+- Une image signalée par le filtre de sécurité du fournisseur n'est jamais utilisée ni écrite sur disque ; le filtre est toujours forcé explicitement, jamais laissé à une valeur par défaut implicite.
+- Aucune vidéo n'est assemblée sans qu'une réponse explicite d'acceptation ait été donnée pour chacune des images ; toute réponse autre qu'une acceptation explicite vaut refus.
 
 ## Bloquée par
 
