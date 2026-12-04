@@ -30,11 +30,21 @@ def _appeler_anthropic(sujet: str, consigne_supplementaire: str = "") -> str:
             max_tokens=600,
             system=PROMPT_SYSTEME.format(duree=config.DUREE_VISEE_SECONDES),
             messages=[{"role": "user", "content": f"Sujet : {sujet}\n{consigne_supplementaire}"}],
+            # claude-haiku-5-5 réfléchit par défaut (bloc "thinking" avant le texte) ; inutile
+            # pour un script court, et les tokens de réflexion grignoteraient max_tokens.
+            thinking={"type": "disabled"},
         )
     except Exception as exc:  # erreurs réseau, clé invalide, quota, etc.
         raise FournisseurError("Anthropic (script)", "génération du script", str(exc)) from exc
 
-    return reponse.content[0].text
+    blocs_texte = [bloc.text for bloc in reponse.content if bloc.type == "text"]
+    if not blocs_texte:
+        raise FournisseurError(
+            "Anthropic (script)",
+            "génération du script",
+            f"aucun bloc texte dans la réponse (stop_reason={reponse.stop_reason})",
+        )
+    return "".join(blocs_texte)
 
 
 def _parser_plans(texte_brut: str) -> list[Plan]:

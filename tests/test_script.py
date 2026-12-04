@@ -1,3 +1,4 @@
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -10,12 +11,18 @@ PLAN 2: Elles dansent pour indiquer où trouver des fleurs.
 PLAN 3: Ce langage a été décrypté par les scientifiques."""
 
 
-def _fausse_reponse(texte: str) -> MagicMock:
-    bloc = MagicMock()
-    bloc.text = texte
-    reponse = MagicMock()
-    reponse.content = [bloc]
-    return reponse
+def _bloc_thinking(texte: str = "réflexion interne non destinée à l'utilisateur") -> SimpleNamespace:
+    # Un vrai ThinkingBlock de l'API n'a pas d'attribut .text — SimpleNamespace reproduit
+    # fidèlement cette absence (contrairement à un MagicMock qui en inventerait un).
+    return SimpleNamespace(type="thinking", thinking=texte)
+
+
+def _bloc_text(texte: str) -> SimpleNamespace:
+    return SimpleNamespace(type="text", text=texte)
+
+
+def _fausse_reponse(*blocs: SimpleNamespace, stop_reason: str = "end_turn") -> SimpleNamespace:
+    return SimpleNamespace(content=list(blocs), stop_reason=stop_reason)
 
 
 def test_parser_plans_decoupe_correctement():
@@ -32,7 +39,7 @@ def test_generer_script_sujet_vide_leve_erreur():
 @patch("fabrique.script.config.ANTHROPIC_API_KEY", "fausse-cle")
 @patch("fabrique.script.Anthropic")
 def test_generer_script_appelle_anthropic_et_retourne_des_plans(anthropic_cls):
-    anthropic_cls.return_value.messages.create.return_value = _fausse_reponse(TEXTE_EXEMPLE)
+    anthropic_cls.return_value.messages.create.return_value = _fausse_reponse(_bloc_text(TEXTE_EXEMPLE))
 
     plans = generer_script("les abeilles")
 
@@ -59,10 +66,47 @@ def test_appel_qui_echoue_leve_fournisseur_error_sans_stack_trace_brute(anthropi
 @patch("fabrique.script.Anthropic")
 def test_reecrire_script_redemande_un_script(anthropic_cls):
     autre_texte = "PLAN 1: Nouvelle version.\nPLAN 2: Encore meilleure."
-    anthropic_cls.return_value.messages.create.return_value = _fausse_reponse(autre_texte)
+    anthropic_cls.return_value.messages.create.return_value = _fausse_reponse(_bloc_text(autre_texte))
 
     plans_precedents = [Plan(numero=1, texte="ancien texte")]
     nouveaux_plans = reecrire_script("les abeilles", plans_precedents)
 
     assert len(nouveaux_plans) == 2
     assert nouveaux_plans[0].texte == "Nouvelle version."
+
+
+@patch("fabrique.script.config.ANTHROPIC_API_KEY", "fausse-cle")
+@patch("fabrique.script.Anthropic")
+def test_reponse_avec_bloc_thinking_puis_texte_extrait_le_texte(anthropic_cls):
+    anthropic_cls.return_value.messages.create.return_value = _fausse_reponse(
+        _bloc_thinking(), _bloc_text(TEXTE_EXEMPLE)
+    )
+
+    plans = generer_script("les abeilles")
+
+    assert len(plans) == 3
+    assert plans[0].texte == "Les abeilles parlent un langage secret."
+
+
+@patch("fabrique.script.config.ANTHROPIC_API_KEY", "fausse-cle")
+@patch("fabrique.script.Anthropic")
+def test_reponse_sans_bloc_texte_leve_fournisseur_error_avec_stop_reason(anthropic_cls):
+    anthropic_cls.return_value.messages.create.return_value = _fausse_reponse(
+        _bloc_thinking(), stop_reason="max_tokens"
+    )
+
+    with pytest.raises(FournisseurError) as exc_info:
+        generer_script("les abeilles")
+
+    assert "max_tokens" in str(exc_info.value.detail)
+
+
+@patch("fabrique.script.config.ANTHROPIC_API_KEY", "fausse-cle")
+@patch("fabrique.script.Anthropic")
+def test_appel_anthropic_desactive_la_reflexion(anthropic_cls):
+    anthropic_cls.return_value.messages.create.return_value = _fausse_reponse(_bloc_text(TEXTE_EXEMPLE))
+
+    generer_script("les abeilles")
+
+    _, kwargs = anthropic_cls.return_value.messages.create.call_args
+    assert kwargs.get("thinking") == {"type": "disabled"}
