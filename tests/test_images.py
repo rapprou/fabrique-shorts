@@ -4,9 +4,9 @@ import pytest
 
 from fabrique.images import (
     GABARIT_PROMPT_IMAGE,
-    demander_validation_images,
     generer_image,
     generer_images_pour_plans,
+    valider_et_regenerer_images,
 )
 from fabrique.logs import FournisseurError
 from fabrique.script import Plan
@@ -123,15 +123,33 @@ def test_prompt_utilise_le_gabarit_positif_et_le_sujet_visuel(requests_post):
     assert prompt_envoye == GABARIT_PROMPT_IMAGE.format(sujet="une ruche stylisée sur un bureau")
 
 
-def test_gabarit_ne_contient_aucun_mot_d_interdiction():
-    # Formulation uniquement positive : on ne nomme jamais ce qui est interdit.
+def test_gabarit_ne_contient_aucun_mot_d_interdiction_ni_de_negation():
+    # Formulation uniquement positive : on ne nomme jamais ce qui est indésirable, même
+    # pour l'exclure ("sans personnage" reste une négation qui nomme "personnage").
     gabarit_minuscule = GABARIT_PROMPT_IMAGE.lower()
-    for mot_interdit in ("interdit", "jamais", "nudité", "mineur", "sans vêtement", "nu "):
-        assert mot_interdit not in gabarit_minuscule
+    mots_a_exclure = (
+        "interdit",
+        "jamais",
+        "sans ",
+        "nudité",
+        "mineur",
+        "nu ",
+        "personnage",
+        "texte",
+        "mot ",
+        "visage",
+        "avatar",
+        "libellé",
+    )
+    for mot in mots_a_exclure:
+        assert mot not in gabarit_minuscule, f"'{mot}' ne devrait pas apparaître dans le gabarit"
 
 
-def test_gabarit_precise_aucun_personnage_par_defaut():
-    assert "sans aucun personnage" in GABARIT_PROMPT_IMAGE.lower()
+def test_gabarit_decrit_des_formes_et_pictogrammes_abstraits():
+    gabarit_minuscule = GABARIT_PROMPT_IMAGE.lower()
+    assert "forme" in gabarit_minuscule
+    assert "pictogramme" in gabarit_minuscule
+    assert "bloc" in gabarit_minuscule and "couleur" in gabarit_minuscule
 
 
 @patch("fabrique.images.config.FAL_KEY", "fausse-cle")
@@ -150,7 +168,7 @@ def test_generer_images_pour_plans_envoie_le_visuel_pas_la_narration(requests_po
     assert "Texte parlé qui ne doit jamais apparaître" not in prompt_envoye
 
 
-# --- demander_validation_images ---------------------------------------------------
+# --- valider_et_regenerer_images ---------------------------------------------------
 
 
 def _chemins_images(tmp_path, n=2):
@@ -162,29 +180,69 @@ def _chemins_images(tmp_path, n=2):
     return chemins
 
 
+def _plans(n=2):
+    return [Plan(numero=i, texte=f"Plan {i}", visuel=f"Visuel {i}") for i in range(1, n + 1)]
+
+
 @patch("fabrique.images.shutil.which", return_value="/usr/bin/open")
 @patch("fabrique.images.subprocess.run")
 @patch("builtins.input", return_value="accepter")
 def test_toutes_acceptees_retourne_vrai(input_mock, run_mock, which_mock, tmp_path):
     chemins = _chemins_images(tmp_path)
-    assert demander_validation_images(chemins) is True
+    assert valider_et_regenerer_images(_plans(2), chemins) is True
     assert run_mock.call_count == 2  # une ouverture par image
 
 
 @patch("fabrique.images.shutil.which", return_value="/usr/bin/open")
 @patch("fabrique.images.subprocess.run")
-@patch("builtins.input", side_effect=["accepter", "oui"])
-def test_une_reponse_differente_d_accepter_vaut_refus(input_mock, run_mock, which_mock, tmp_path):
-    chemins = _chemins_images(tmp_path)
-    assert demander_validation_images(chemins) is False
+@patch("builtins.input", return_value="")
+def test_reponse_vide_vaut_refus_et_arrete_apres_les_regenerations(input_mock, run_mock, which_mock, tmp_path):
+    chemins = _chemins_images(tmp_path, n=1)
+    with patch("fabrique.images.generer_image") as generer_mock:
+        resultat = valider_et_regenerer_images(_plans(1), chemins)
+
+    assert resultat is False
+    # 1 affichage initial + 2 régénérations (chacune suivie d'un nouvel affichage) = 3 appels à input.
+    assert input_mock.call_count == 3
+    assert generer_mock.call_count == 2  # au plus MAX_REGENERATIONS_IMAGE régénérations
 
 
 @patch("fabrique.images.shutil.which", return_value="/usr/bin/open")
 @patch("fabrique.images.subprocess.run")
-@patch("builtins.input", return_value="")
-def test_reponse_vide_vaut_refus(input_mock, run_mock, which_mock, tmp_path):
+@patch("builtins.input", side_effect=["refuser", "accepter"])
+def test_image_refusee_puis_acceptee_apres_une_regeneration(input_mock, run_mock, which_mock, tmp_path):
     chemins = _chemins_images(tmp_path, n=1)
-    assert demander_validation_images(chemins) is False
+    with patch("fabrique.images.generer_image") as generer_mock:
+        resultat = valider_et_regenerer_images(_plans(1), chemins)
+
+    assert resultat is True
+    generer_mock.assert_called_once()
+    # La régénération utilise bien le visuel du plan, pas autre chose.
+    assert generer_mock.call_args.args[0] == "Visuel 1"
+
+
+@patch("fabrique.images.shutil.which", return_value="/usr/bin/open")
+@patch("fabrique.images.subprocess.run")
+@patch("builtins.input", side_effect=["refuser", "refuser", "accepter"])
+def test_image_acceptee_a_la_deuxieme_regeneration(input_mock, run_mock, which_mock, tmp_path):
+    chemins = _chemins_images(tmp_path, n=1)
+    with patch("fabrique.images.generer_image") as generer_mock:
+        resultat = valider_et_regenerer_images(_plans(1), chemins)
+
+    assert resultat is True
+    assert generer_mock.call_count == 2  # les 2 régénérations autorisées, la 2e acceptée
+
+
+@patch("fabrique.images.shutil.which", return_value="/usr/bin/open")
+@patch("fabrique.images.subprocess.run")
+@patch("builtins.input", return_value="accepter")
+def test_une_image_acceptee_ne_bloque_pas_les_autres(input_mock, run_mock, which_mock, tmp_path):
+    chemins = _chemins_images(tmp_path, n=2)
+    with patch("fabrique.images.generer_image") as generer_mock:
+        resultat = valider_et_regenerer_images(_plans(2), chemins)
+
+    assert resultat is True
+    generer_mock.assert_not_called()
 
 
 @patch("fabrique.images.shutil.which", return_value=None)
@@ -192,7 +250,7 @@ def test_reponse_vide_vaut_refus(input_mock, run_mock, which_mock, tmp_path):
 @patch("builtins.input", return_value="accepter")
 def test_sans_ouverture_automatique_affiche_les_chemins_sans_planter(input_mock, run_mock, which_mock, tmp_path, capsys):
     chemins = _chemins_images(tmp_path, n=1)
-    resultat = demander_validation_images(chemins)
+    resultat = valider_et_regenerer_images(_plans(1), chemins)
     assert resultat is True
     run_mock.assert_not_called()
     assert str(chemins[1]) in capsys.readouterr().out

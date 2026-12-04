@@ -14,7 +14,7 @@ def test_image_refusee_arrete_sans_assembler_ni_video(tmp_path, capsys, monkeypa
         patch("fabrique.cli.generer_voix_pour_plans", return_value={1: tmp_path / "v1.mp3"}),
         patch("fabrique.cli.duree_audio", return_value=30.0),
         patch("fabrique.cli.generer_images_pour_plans", return_value={1: tmp_path / "i1.png"}),
-        patch("fabrique.cli.demander_validation_images", return_value=False),
+        patch("fabrique.cli.valider_et_regenerer_images", return_value=False),
         patch("fabrique.cli.choisir_musique") as musique_mock,
         patch("fabrique.cli.assembler_video") as video_mock,
     ):

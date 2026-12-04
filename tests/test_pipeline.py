@@ -19,7 +19,7 @@ def _patches_bout_en_bout():
         # 2 plans × 15s = 30s, égal à la durée par défaut : reste dans la tolérance, pas de correction déclenchée.
         patch("fabrique.cli.duree_audio", return_value=15.0),
         patch("fabrique.cli.generer_images_pour_plans", return_value={1: "img1", 2: "img2"}),
-        patch("fabrique.cli.demander_validation_images", return_value=True),
+        patch("fabrique.cli.valider_et_regenerer_images", return_value=True),
         patch("fabrique.cli.choisir_musique", return_value=None),
         patch("fabrique.cli.assembler_video", side_effect=fausse_assembler_video),
     ]

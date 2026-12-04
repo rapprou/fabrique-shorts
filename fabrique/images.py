@@ -11,14 +11,17 @@ from fabrique.script import Plan
 API_URL = "https://fal.run/fal-ai/flux/schnell"
 
 # Gabarit imposé par le code, formulation uniquement positive (ne jamais nommer ce qui
-# est interdit — un gabarit négatif attire paradoxalement le modèle vers ce qu'il évoque).
-# Par défaut : aucun personnage. Le thème du plan vient du champ "visuel" du script, une
-# description d'objets concrets déjà sans narration ni personnage — jamais le texte parlé.
+# est indésirable — un gabarit négatif attire paradoxalement le modèle vers ce qu'il évoque,
+# et le fait même d'évoquer "texte" ou "visage" augmente le risque d'en obtenir).
+# Le thème du plan vient du champ "visuel" du script, déjà composé de formes et pictogrammes
+# abstraits — jamais le texte parlé (narration), jamais un mot ou un visage à faire figurer.
 GABARIT_PROMPT_IMAGE = (
     "Illustration professionnelle de type infographie d'entreprise. "
-    "Composition d'objets concrets, d'écrans, de bureau ou d'icônes, sans aucun personnage. "
+    "Composition de formes géométriques simples, de pictogrammes abstraits et de blocs de "
+    "couleur unis évoquant des écrans et des documents, avec quelques objets de bureau. "
     "Style sobre, moderne et épuré. Sujet : {sujet}"
 )
+MAX_REGENERATIONS_IMAGE = 2
 
 
 def _appeler_fal(prompt: str) -> bytes:
@@ -71,25 +74,35 @@ def generer_images_pour_plans(plans: list[Plan], dossier: Path) -> dict[int, Pat
     return chemins
 
 
-def demander_validation_images(chemins_images: dict[int, Path]) -> bool:
-    """Montre chaque image à l'utilisateur et exige une réponse "accepter" explicite.
-    Toute autre réponse (y compris vide) vaut refus — défaut sûr, jamais d'assemblage
-    sans acceptation explicite de chaque image."""
+def _montrer_et_demander(numero: int, chemin: Path, ouverture_disponible: bool) -> bool:
+    print(f"\nImage du plan {numero} : {chemin}")
+    if ouverture_disponible:
+        subprocess.run(["open", str(chemin)], check=False)
+    else:
+        print("(ouverture automatique indisponible — ouvre le fichier manuellement)")
+    reponse = input(f'Taper "accepter" pour valider l\'image du plan {numero}, autre chose pour refuser : ')
+    return reponse.strip().lower() == "accepter"
+
+
+def valider_et_regenerer_images(plans: list[Plan], chemins_images: dict[int, Path]) -> bool:
+    """Montre chaque image et exige une réponse "accepter" explicite (toute autre réponse,
+    y compris vide, vaut refus). Une image refusée est régénérée — même filtre de sécurité,
+    même validation — au plus MAX_REGENERATIONS_IMAGE fois pour ce plan avant d'abandonner
+    toute la production."""
+    plans_par_numero = {plan.numero: plan for plan in plans}
     ouverture_disponible = shutil.which("open") is not None
-    refusees: list[int] = []
 
     for numero in sorted(chemins_images):
-        chemin = chemins_images[numero]
-        print(f"\nImage du plan {numero} : {chemin}")
-        if ouverture_disponible:
-            subprocess.run(["open", str(chemin)], check=False)
-        else:
-            print("(ouverture automatique indisponible — ouvre le fichier manuellement)")
-        reponse = input(f'Taper "accepter" pour valider l\'image du plan {numero}, autre chose pour refuser : ')
-        if reponse.strip().lower() != "accepter":
-            refusees.append(numero)
+        essais = 0
+        while not _montrer_et_demander(numero, chemins_images[numero], ouverture_disponible):
+            if essais >= MAX_REGENERATIONS_IMAGE:
+                print(
+                    f"\nImage du plan {numero} refusée après {essais} régénération(s). "
+                    "Production arrêtée."
+                )
+                return False
+            essais += 1
+            print(f"Image du plan {numero} refusée — nouvelle génération ({essais}/{MAX_REGENERATIONS_IMAGE})...")
+            generer_image(plans_par_numero[numero].visuel, chemins_images[numero])
 
-    if refusees:
-        print(f"\nImage(s) refusée(s) : plan(s) {', '.join(str(n) for n in refusees)}.")
-        return False
     return True

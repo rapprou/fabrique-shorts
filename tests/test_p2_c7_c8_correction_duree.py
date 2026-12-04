@@ -18,7 +18,7 @@ def test_duree_hors_tolerance_regenere_le_script_et_revalide_avant_la_voix(tmp_p
         # Premier essai : 45s (hors tolérance pour une cible de 30s) ; après correction : 30s (dans la tolérance).
         patch("fabrique.cli.duree_audio", side_effect=[45.0, 30.0]),
         patch("fabrique.cli.generer_images_pour_plans", return_value={1: tmp_path / "i1.png"}) as images_mock,
-        patch("fabrique.cli.demander_validation_images", return_value=True),
+        patch("fabrique.cli.valider_et_regenerer_images", return_value=True),
         patch("fabrique.cli.choisir_musique", return_value=None),
         patch("fabrique.cli.assembler_video", side_effect=lambda *a: a[-1].write_bytes(b"x") or a[-1]),
     ):

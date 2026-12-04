@@ -27,7 +27,7 @@ def test_script_nettement_trop_long_est_regenere_silencieusement_avant_affichage
         patch("fabrique.cli.generer_voix_pour_plans", return_value={1: tmp_path / "v1.mp3"}) as voix_mock,
         patch("fabrique.cli.duree_audio", return_value=float(duree)),
         patch("fabrique.cli.generer_images_pour_plans", return_value={1: tmp_path / "i1.png"}),
-        patch("fabrique.cli.demander_validation_images", return_value=True),
+        patch("fabrique.cli.valider_et_regenerer_images", return_value=True),
         patch("fabrique.cli.choisir_musique", return_value=None),
         patch("fabrique.cli.assembler_video", side_effect=lambda *a: a[-1].write_bytes(b"x") or a[-1]),
     ):
@@ -80,7 +80,7 @@ def test_script_dans_le_budget_des_le_premier_essai_nest_pas_regenere(duree, tmp
         patch("fabrique.cli.generer_voix_pour_plans", return_value={1: tmp_path / "v1.mp3"}),
         patch("fabrique.cli.duree_audio", return_value=float(duree)),
         patch("fabrique.cli.generer_images_pour_plans", return_value={1: tmp_path / "i1.png"}),
-        patch("fabrique.cli.demander_validation_images", return_value=True),
+        patch("fabrique.cli.valider_et_regenerer_images", return_value=True),
         patch("fabrique.cli.choisir_musique", return_value=None),
         patch("fabrique.cli.assembler_video", side_effect=lambda *a: a[-1].write_bytes(b"x") or a[-1]),
     ):
