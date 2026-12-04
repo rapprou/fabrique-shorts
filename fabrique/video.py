@@ -2,6 +2,7 @@ from pathlib import Path
 
 from moviepy import (
     AudioFileClip,
+    ColorClip,
     CompositeAudioClip,
     CompositeVideoClip,
     ImageClip,
@@ -9,6 +10,7 @@ from moviepy import (
     afx,
     concatenate_videoclips,
 )
+from PIL import ImageFont
 
 from fabrique import config
 from fabrique.logs import FournisseurError
@@ -17,6 +19,41 @@ from fabrique.script import Plan
 POLICE = "/System/Library/Fonts/Supplemental/Arial.ttf"
 ZOOM_PAR_SECONDE = 0.015
 VOLUME_MUSIQUE = 0.2
+STROKE_WIDTH_SOUS_TITRE = 3
+PADDING_BANDEAU_PX = 20
+TAILLE_POLICE_SOUS_TITRE = 56
+LARGEUR_SOUS_TITRE_PX = int(config.VIDEO_WIDTH * 0.9)
+# Le découpage automatique en lignes de moviepy (method="caption") sous-estime la largeur
+# réelle du texte à ce gabarit et tronque des mots en plein milieu ; on découpe donc
+# nous-mêmes les lignes à partir de la largeur réelle mesurée par la police, avec une
+# marge de sécurité pour le contour (stroke) qui épaissit légèrement chaque glyphe.
+MARGE_SECURITE_STROKE_PX = 2 * STROKE_WIDTH_SOUS_TITRE
+
+
+def _decouper_lignes(texte: str, largeur_max_px: int) -> str:
+    police = ImageFont.truetype(POLICE, TAILLE_POLICE_SOUS_TITRE)
+    lignes: list[str] = []
+    ligne = ""
+    for mot in texte.split():
+        essai = f"{ligne} {mot}".strip()
+        if police.getlength(essai) <= largeur_max_px:
+            ligne = essai
+        else:
+            if ligne:
+                lignes.append(ligne)
+            ligne = mot
+    if ligne:
+        lignes.append(ligne)
+    return "\n".join(lignes)
+
+
+def _position_bandeau(hauteur_texte: int, marge_basse: int, padding: int = PADDING_BANDEAU_PX) -> tuple[int, int]:
+    """Calcule (y du bandeau, hauteur du bandeau) pour que le bandeau + son padding
+    englobent tout le texte (y compris les descendantes des g, p, j) et respectent
+    la marge basse demandée, quel que soit le nombre de lignes du sous-titre."""
+    hauteur_bandeau = hauteur_texte + 2 * padding
+    y_bandeau = config.VIDEO_HEIGHT - marge_basse - hauteur_bandeau
+    return y_bandeau, hauteur_bandeau
 
 
 def _plan_en_clip(chemin_image: Path, chemin_voix: Path, texte: str):
@@ -30,24 +67,32 @@ def _plan_en_clip(chemin_image: Path, chemin_voix: Path, texte: str):
     image = ImageClip(str(chemin_image)).resized((config.VIDEO_WIDTH, config.VIDEO_HEIGHT)).with_duration(duree)
     image_animee = image.resized(lambda t: 1 + ZOOM_PAR_SECONDE * t).with_position("center")
 
-    sous_titre = (
-        TextClip(
-            font=POLICE,
-            text=texte,
-            font_size=56,
-            color="white",
-            stroke_color="black",
-            stroke_width=2,
-            size=(int(config.VIDEO_WIDTH * 0.9), None),
-            method="caption",
-            text_align="center",
-        )
+    texte_decoupe = _decouper_lignes(texte, LARGEUR_SOUS_TITRE_PX - MARGE_SECURITE_STROKE_PX)
+
+    sous_titre = TextClip(
+        font=POLICE,
+        text=texte_decoupe,
+        font_size=TAILLE_POLICE_SOUS_TITRE,
+        color="white",
+        stroke_color="black",
+        stroke_width=STROKE_WIDTH_SOUS_TITRE,
+        size=(LARGEUR_SOUS_TITRE_PX, None),
+        method="caption",
+        text_align="center",
+    ).with_duration(duree)
+
+    y_bandeau, hauteur_bandeau = _position_bandeau(sous_titre.h, config.SOUS_TITRE_MARGE_BASSE_PX)
+
+    bandeau = (
+        ColorClip(size=(config.VIDEO_WIDTH, hauteur_bandeau), color=(0, 0, 0))
+        .with_opacity(config.SOUS_TITRE_OPACITE_BANDEAU)
         .with_duration(duree)
-        .with_position(("center", 0.82), relative=True)
+        .with_position((0, y_bandeau))
     )
+    sous_titre = sous_titre.with_position(("center", y_bandeau + PADDING_BANDEAU_PX))
 
     plan = CompositeVideoClip(
-        [image_animee, sous_titre],
+        [image_animee, bandeau, sous_titre],
         size=(config.VIDEO_WIDTH, config.VIDEO_HEIGHT),
     ).with_duration(duree)
     return plan.with_audio(audio)
