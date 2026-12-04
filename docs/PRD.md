@@ -53,7 +53,7 @@ Développeur indépendant, à l'aise en ligne de commande, qui travaille sur sa 
 2. Le script s'affiche et attend une réponse en moins de 30 secondes après le lancement.
 3. Après validation du script, le fichier vidéo existe en moins de 5 minutes.
 4. La vidéo produite est au format vertical 9:16 et porte des sous-titres incrustés sur toute sa durée.
-5. La durée de la vidéo s'écarte de moins de 20 % de la durée demandée.
+5. La durée de la vidéo s'écarte de la durée demandée de moins de 5 secondes, ou de moins de 10 % si cet écart est plus grand que 5 secondes.
 6. Le coût facturé par les fournisseurs externes pour une vidéo de durée nominale est inférieur ou égal à 0,20 €, et le montant est affiché à la fin de la production.
 7. La voix off est intelligible et synchronisée avec les sous-titres, sans décalage perceptible en fin de vidéo.
 8. Interrompre la production en cours puis relancer le même sujet, y compris un autre jour, aboutit à la vidéo finale sans régénérer le script, la voix ni les images déjà produits.

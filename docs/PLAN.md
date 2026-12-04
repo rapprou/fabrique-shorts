@@ -47,20 +47,35 @@ Depuis un sujet donné en argument, l'outil génère un script découpé en plan
 
 ---
 
-## Phase 2 : Réglages de voix et de durée
+## Phase 2 : Réglages de voix et durée fidèle
 
 **User stories** : 5, 6, 7
 
+> Révision : la Phase 1 en production a donné une vidéo de 37,7 s pour une cible de 30 s (+25,6 %), au-delà de la tolérance ±20 % initialement prévue au PRD (tolérance désormais alignée, voir `docs/PRD.md`). Cette phase remplace cette tolérance en pourcentage par une tolérance absolue resserrée, et ajoute un mécanisme de correction automatique plutôt que de se contenter d'exposer la durée comme un simple réglage.
+
 ### Ce qu'on livre
 
-Au lancement, l'utilisateur peut consulter la liste des voix disponibles, en choisir une différente de la voix par défaut, et régler la durée visée de la vidéo (entre 15 et 60 secondes). Sans ces réglages, le comportement reste celui de la phase 1.
+Au lancement, l'utilisateur peut consulter la liste des voix disponibles, en choisir une différente de la voix par défaut, et régler la durée visée de la vidéo (entre 15 et 60 secondes). Une estimation de la durée est calculée à partir du texte du script et affichée à côté de celui-ci, avant toute validation — pour limiter le nombre de voix à régénérer inutilement. Le script passe systématiquement par le point d'arrêt de validation (valider / réécrire / abandonner), y compris lorsqu'il a été régénéré automatiquement pour corriger la durée : cet invariant ne connaît aucune exception.
+
+Une fois le script validé, la voix est générée et sa durée réelle mesurée. Tant que cette durée n'est pas dans la tolérance (± la plus grande valeur entre 5 secondes et 10 % de la durée visée), aucune image n'est générée. Si la durée mesurée après ce premier essai validé est hors tolérance, le script est régénéré une seule fois avec une consigne corrective, puis repasse par le même point d'arrêt de validation avant que sa voix ne soit à son tour générée et mesurée — soit, au total, un essai initial et une correction. Si la durée reste hors tolérance après cette correction, la production s'arrête avec un message clair : aucune image, aucune vidéo trompeuse n'est produite.
 
 ### Critères d'acceptation
 
 - [ ] **P2-C1** : l'utilisateur demande la liste des voix disponibles, il voit une liste courte et lisible de voix.
 - [ ] **P2-C2** : l'utilisateur lance une production avec une voix différente de la voix par défaut, la vidéo produite porte audiblement cette voix.
-- [ ] **P2-C3** : l'utilisateur lance une production avec une durée demandée de 60 secondes, la vidéo produite dure entre 48 et 72 secondes.
-- [ ] **P2-C4** : l'utilisateur lance une production sans préciser de durée ni de voix, le résultat reste celui de la phase 1 (30 secondes, voix par défaut).
+- [ ] **P2-C3** : l'utilisateur lance une production avec une durée demandée de 60 secondes, la vidéo produite dure entre 54 et 66 secondes.
+- [ ] **P2-C4** : l'utilisateur lance une production avec une durée demandée de 15 secondes, la vidéo produite dure entre 10 et 20 secondes.
+- [ ] **P2-C5** : l'utilisateur lance une production sans préciser de durée ni de voix, la vidéo produite dure entre 25 et 35 secondes (30 secondes par défaut, même tolérance resserrée).
+- [ ] **P2-C6** : l'utilisateur voit, affichée à côté du script proposé et avant toute validation, une estimation de la durée de la voix off déduite du texte.
+- [ ] **P2-C7** : si la durée mesurée après l'essai initial est hors tolérance, l'utilisateur voit le script corrigé être de nouveau soumis à validation (valider / réécrire / abandonner) avant toute nouvelle génération de voix — aucune image n'a été générée entre-temps.
+- [ ] **P2-C8** : si la durée reste hors tolérance après l'essai de correction, l'utilisateur voit un message d'erreur clair, aucune image ni vidéo n'est produite.
+- [ ] **P2-C9** : pour une vidéo de 60 secondes (le cas le plus long), le coût total estimé des fournisseurs reste inférieur ou égal à 0,20 €, affiché par les tests de vérification de cette phase.
+
+### Invariants
+
+- Le script — initial ou corrigé pour la durée — passe toujours par le point d'arrêt de validation avant toute génération de voix.
+- Aucune image n'est générée tant que la durée de la voix n'est pas dans la tolérance.
+- La vidéo produite n'est jamais livrée avec une durée hors tolérance sans que l'utilisateur en soit informé.
 
 ## Bloquée par
 
@@ -161,7 +176,7 @@ Le fournisseur de script, de voix ou d'images peut être changé par un réglage
 
 ### Ce qu'on livre
 
-La position verticale du bandeau de sous-titres devient un réglage par vidéo (et non plus seulement une valeur par défaut globale), modifiable au lancement. Les phrases longues d'un plan sont découpées en plusieurs sous-titres successifs d'au plus 2 lignes chacun, qui s'enchaînent dans le temps pendant la durée du plan, au lieu d'un seul bloc de texte affiché en continu du début à la fin du plan.
+La position verticale du bandeau de sous-titres devient un réglage par vidéo (et non plus seulement une valeur par défaut globale), modifiable au lancement. Les phrases longues d'un plan sont découpées en plusieurs sous-titres successifs d'au plus 2 lignes chacun, qui s'enchaînent dans le temps pendant la durée du plan, au lieu d'un seul bloc de texte affiché en continu du début à la fin du plan. Le style du sous-titre (police, taille de texte, couleur, apparence du bandeau) est regroupé en styles réutilisables, choisis par l'utilisateur à chaque vidéo plutôt que fixés en dur.
 
 ### Critères d'acceptation
 
@@ -170,6 +185,8 @@ La position verticale du bandeau de sous-titres devient un réglage par vidéo (
 - [ ] **P7-C3** : pour un plan dont le texte dépasse 2 lignes, la vidéo produite affiche plusieurs sous-titres successifs d'au plus 2 lignes chacun, au lieu d'un seul bloc.
 - [ ] **P7-C4** : pour un plan dont le texte tient en 2 lignes ou moins, un seul sous-titre s'affiche sur toute la durée du plan, comme avant.
 - [ ] **P7-C5** : sur la durée d'un plan découpé en plusieurs sous-titres, l'ensemble du texte du plan reste lisible en totalité au fil du temps (aucune portion n'est sautée ni répétée).
+- [ ] **P7-C6** : l'utilisateur consulte la liste des styles de sous-titres disponibles, il voit une liste courte et lisible de styles nommés.
+- [ ] **P7-C7** : l'utilisateur choisit un style différent du style par défaut, la vidéo produite porte visiblement la police, la taille, la couleur et l'apparence de bandeau de ce style.
 
 ### Invariants
 
