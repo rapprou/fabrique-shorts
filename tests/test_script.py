@@ -4,7 +4,17 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from fabrique.logs import FournisseurError
-from fabrique.script import Plan, _parser_plans, charger_script, generer_script, reecrire_script, sauvegarder_script
+from fabrique.script import (
+    Plan,
+    _parser_plans,
+    afficher_script,
+    charger_script,
+    corriger_script_pour_duree,
+    estimer_duree_secondes,
+    generer_script,
+    reecrire_script,
+    sauvegarder_script,
+)
 
 TEXTE_EXEMPLE = """PLAN 1: Les abeilles parlent un langage secret.
 PLAN 2: Elles dansent pour indiquer où trouver des fleurs.
@@ -110,6 +120,47 @@ def test_appel_anthropic_desactive_la_reflexion(anthropic_cls):
 
     _, kwargs = anthropic_cls.return_value.messages.create.call_args
     assert kwargs.get("thinking") == {"type": "disabled"}
+
+
+@patch("fabrique.script.config.ANTHROPIC_API_KEY", "fausse-cle")
+@patch("fabrique.script.Anthropic")
+def test_generer_script_transmet_la_duree_visee_au_prompt(anthropic_cls):
+    anthropic_cls.return_value.messages.create.return_value = _fausse_reponse(_bloc_text(TEXTE_EXEMPLE))
+
+    generer_script("les abeilles", duree=45)
+
+    _, kwargs = anthropic_cls.return_value.messages.create.call_args
+    assert "45" in kwargs["system"]
+
+
+def test_estimer_duree_secondes_a_partir_du_nombre_de_mots():
+    plans = [Plan(numero=1, texte="un deux trois quatre cinq")]  # 5 mots
+    # MOTS_PAR_SECONDE = 2.5 -> 5 / 2.5 = 2.0 secondes
+    assert estimer_duree_secondes(plans) == 2.0
+
+
+def test_afficher_script_montre_la_duree_estimee(capsys):
+    plans = [Plan(numero=1, texte="un deux trois quatre cinq")]
+    afficher_script(plans)
+    sortie = capsys.readouterr().out
+    assert "estimée" in sortie
+    assert "2" in sortie
+
+
+@patch("fabrique.script.config.ANTHROPIC_API_KEY", "fausse-cle")
+@patch("fabrique.script.Anthropic")
+def test_corriger_script_pour_duree_indique_l_ecart_mesure(anthropic_cls):
+    autre_texte = "PLAN 1: Version plus courte."
+    anthropic_cls.return_value.messages.create.return_value = _fausse_reponse(_bloc_text(autre_texte))
+
+    plans_precedents = [Plan(numero=1, texte="ancien texte trop long")]
+    nouveaux_plans = corriger_script_pour_duree("les abeilles", plans_precedents, duree_visee=30, duree_mesuree=42.3)
+
+    assert nouveaux_plans[0].texte == "Version plus courte."
+    _, kwargs = anthropic_cls.return_value.messages.create.call_args
+    consigne = kwargs["messages"][0]["content"]
+    assert "42.3" in consigne
+    assert "30" in consigne
 
 
 def test_sauvegarder_puis_charger_script_redonne_les_memes_plans(tmp_path):

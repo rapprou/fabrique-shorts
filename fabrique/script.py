@@ -21,7 +21,7 @@ class Plan:
     texte: str
 
 
-def _appeler_anthropic(sujet: str, consigne_supplementaire: str = "") -> str:
+def _appeler_anthropic(sujet: str, duree: float, consigne_supplementaire: str = "") -> str:
     if not config.ANTHROPIC_API_KEY:
         raise FournisseurError("Anthropic (script)", "génération du script", "ANTHROPIC_API_KEY manquante")
 
@@ -30,7 +30,7 @@ def _appeler_anthropic(sujet: str, consigne_supplementaire: str = "") -> str:
         reponse = client.messages.create(
             model=MODELE,
             max_tokens=600,
-            system=PROMPT_SYSTEME.format(duree=config.DUREE_VISEE_SECONDES),
+            system=PROMPT_SYSTEME.format(duree=duree),
             messages=[{"role": "user", "content": f"Sujet : {sujet}\n{consigne_supplementaire}"}],
             # claude-haiku-5-5 réfléchit par défaut (bloc "thinking" avant le texte) ; inutile
             # pour un script court, et les tokens de réflexion grignoteraient max_tokens.
@@ -75,24 +75,51 @@ def _parser_plans(texte_brut: str) -> list[Plan]:
     return plans
 
 
-def generer_script(sujet: str) -> list[Plan]:
+def generer_script(sujet: str, duree: float = config.DUREE_VISEE_SECONDES) -> list[Plan]:
     if not sujet or not sujet.strip():
         raise ValueError("Le sujet ne peut pas être vide.")
-    texte_brut = _appeler_anthropic(sujet)
+    texte_brut = _appeler_anthropic(sujet, duree)
     plans = _parser_plans(texte_brut)
     if not plans:
         raise FournisseurError("Anthropic (script)", "génération du script", "réponse vide ou sans plan reconnaissable")
     return plans
 
 
-def reecrire_script(sujet: str, plans_precedents: list[Plan]) -> list[Plan]:
+def reecrire_script(sujet: str, plans_precedents: list[Plan], duree: float = config.DUREE_VISEE_SECONDES) -> list[Plan]:
     ancien = "\n".join(f"PLAN {p.numero}: {p.texte}" for p in plans_precedents)
     consigne = f"Le script précédent ne convenait pas, réécris-le entièrement :\n{ancien}"
-    texte_brut = _appeler_anthropic(sujet, consigne)
+    texte_brut = _appeler_anthropic(sujet, duree, consigne)
     plans = _parser_plans(texte_brut)
     if not plans:
         raise FournisseurError("Anthropic (script)", "réécriture du script", "réponse vide ou sans plan reconnaissable")
     return plans
+
+
+def corriger_script_pour_duree(
+    sujet: str, plans_precedents: list[Plan], duree_visee: float, duree_mesuree: float
+) -> list[Plan]:
+    """Réécrit le script en indiquant l'écart de durée mesuré, pour que le nouveau texte
+    vise plus précisément la durée demandée (PLAN Phase 2, P2-C7)."""
+    ancien = "\n".join(f"PLAN {p.numero}: {p.texte}" for p in plans_precedents)
+    consigne = (
+        f"Le script précédent correspondait à une voix off de {duree_mesuree:.1f} secondes "
+        f"pour une durée visée de {duree_visee:.0f} secondes. Réécris-le entièrement en ajustant "
+        f"la longueur du texte pour viser {duree_visee:.0f} secondes :\n{ancien}"
+    )
+    texte_brut = _appeler_anthropic(sujet, duree_visee, consigne)
+    plans = _parser_plans(texte_brut)
+    if not plans:
+        raise FournisseurError(
+            "Anthropic (script)", "correction du script pour la durée", "réponse vide ou sans plan reconnaissable"
+        )
+    return plans
+
+
+def estimer_duree_secondes(plans: list[Plan]) -> float:
+    """Estimation grossière à partir du nombre de mots, avant toute génération de voix
+    (PLAN Phase 2, P2-C6) — sert à limiter le nombre de voix à régénérer inutilement."""
+    nb_mots = sum(len(plan.texte.split()) for plan in plans)
+    return nb_mots / config.MOTS_PAR_SECONDE
 
 
 def sauvegarder_script(plans: list[Plan], dossier: Path) -> Path:
@@ -111,10 +138,11 @@ def charger_script(dossier: Path) -> list[Plan]:
 
 
 def afficher_script(plans: list[Plan]) -> None:
+    duree_estimee = estimer_duree_secondes(plans)
     print("\n--- Script proposé ---")
     for plan in plans:
         print(f"PLAN {plan.numero} : {plan.texte}")
-    print("----------------------\n")
+    print(f"----------------------\nDurée estimée : ~{duree_estimee:.0f} secondes\n")
 
 
 def demander_validation() -> str:
