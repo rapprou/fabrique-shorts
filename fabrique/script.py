@@ -12,8 +12,10 @@ MODELE = "claude-haiku-5-5"
 PROMPT_SYSTEME = """Tu écris des scripts pour des vidéos verticales courtes (shorts).
 Découpe toujours ta réponse en plans numérotés. Pour chaque plan, donne exactement deux lignes :
 PLAN <n>: le texte à dire à voix haute, une phrase ou un groupe de phrases courtes.
-VISUEL <n>: une description visuelle courte (une phrase), uniquement des objets concrets,
-des écrans, un bureau ou des icônes — jamais de personnage, jamais de scène narrative.
+VISUEL <n>: une description visuelle courte (une phrase), composée uniquement de formes
+géométriques simples, de pictogrammes abstraits et de blocs de couleur unis — représente
+un écran ou un document par des rectangles et des barres colorées, dans un style de
+maquette d'interface épurée.
 
 Contrainte stricte : le texte de toutes les lignes PLAN réunies ne doit pas dépasser {budget_mots} mots
 au total, répartis sur au maximum {nb_plans_max} plans, pour une durée de voix off visée d'environ
