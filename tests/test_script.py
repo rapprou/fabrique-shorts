@@ -35,10 +35,30 @@ def _fausse_reponse(*blocs: SimpleNamespace, stop_reason: str = "end_turn") -> S
     return SimpleNamespace(content=list(blocs), stop_reason=stop_reason)
 
 
+TEXTE_AVEC_VISUEL = """PLAN 1: Les abeilles parlent un langage secret.
+VISUEL 1: Une ruche stylisée et des icônes de communication sur un bureau.
+PLAN 2: Elles dansent pour indiquer où trouver des fleurs.
+VISUEL 2: Un écran affichant une carte avec des points de repère."""
+
+
 def test_parser_plans_decoupe_correctement():
     plans = _parser_plans(TEXTE_EXEMPLE)
     assert len(plans) == 3
     assert plans[0] == Plan(numero=1, texte="Les abeilles parlent un langage secret.")
+
+
+def test_parser_plans_associe_le_visuel_a_chaque_plan():
+    plans = _parser_plans(TEXTE_AVEC_VISUEL)
+    assert len(plans) == 2
+    assert plans[0].texte == "Les abeilles parlent un langage secret."
+    assert plans[0].visuel == "Une ruche stylisée et des icônes de communication sur un bureau."
+    assert plans[1].visuel == "Un écran affichant une carte avec des points de repère."
+
+
+def test_parser_plans_sans_visuel_reste_compatible():
+    # Un ancien format de réponse (sans ligne VISUEL) ne doit pas faire planter le parsing.
+    plans = _parser_plans(TEXTE_EXEMPLE)
+    assert all(plan.visuel == "" for plan in plans)
 
 
 def test_generer_script_sujet_vide_leve_erreur():
@@ -147,6 +167,18 @@ def test_afficher_script_montre_la_duree_estimee(capsys):
     assert "2" in sortie
 
 
+def test_afficher_script_montre_le_visuel_de_chaque_plan(capsys):
+    plans = [Plan(numero=1, texte="un deux", visuel="Une ruche stylisée sur un bureau.")]
+    afficher_script(plans)
+    sortie = capsys.readouterr().out
+    assert "Une ruche stylisée sur un bureau." in sortie
+
+
+def test_estimer_duree_secondes_ignore_le_texte_du_visuel():
+    plans = [Plan(numero=1, texte="un deux trois quatre cinq", visuel="dix mots dans le visuel ne comptent pas du tout pour la duree")]
+    assert estimer_duree_secondes(plans) == 2.0
+
+
 @patch("fabrique.script.config.ANTHROPIC_API_KEY", "fausse-cle")
 @patch("fabrique.script.Anthropic")
 def test_corriger_script_pour_duree_indique_l_ecart_mesure(anthropic_cls):
@@ -164,11 +196,24 @@ def test_corriger_script_pour_duree_indique_l_ecart_mesure(anthropic_cls):
 
 
 def test_sauvegarder_puis_charger_script_redonne_les_memes_plans(tmp_path):
-    plans = [Plan(numero=1, texte="Premier plan"), Plan(numero=2, texte="Second plan")]
+    plans = [
+        Plan(numero=1, texte="Premier plan", visuel="Un bureau et un écran."),
+        Plan(numero=2, texte="Second plan", visuel="Des icônes de dossiers."),
+    ]
 
     chemin = sauvegarder_script(plans, tmp_path)
 
     assert chemin == tmp_path / "script.json"
     assert chemin.exists()
     assert charger_script(tmp_path) == plans
+
+
+def test_charger_script_compatible_avec_un_ancien_fichier_sans_champ_visuel(tmp_path):
+    # Les script.json de la Phase 1 n'ont pas de champ "visuel".
+    chemin = tmp_path / "script.json"
+    chemin.write_text('[{"numero": 1, "texte": "Ancien plan"}]', encoding="utf-8")
+
+    plans = charger_script(tmp_path)
+
+    assert plans == [Plan(numero=1, texte="Ancien plan", visuel="")]
 

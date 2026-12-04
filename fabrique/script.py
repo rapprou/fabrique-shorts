@@ -10,15 +10,19 @@ from fabrique.logs import FournisseurError
 MODELE = "claude-haiku-5-5"
 
 PROMPT_SYSTEME = """Tu écris des scripts pour des vidéos verticales courtes (shorts).
-Découpe toujours ta réponse en plans numérotés (PLAN 1, PLAN 2, ...), un plan par phrase
-ou groupe de phrases courtes à dire à voix haute. Vise une durée totale d'environ {duree} secondes
-de voix off (environ {duree} × 2,5 mots). N'écris rien d'autre que les plans numérotés."""
+Découpe toujours ta réponse en plans numérotés. Pour chaque plan, donne exactement deux lignes :
+PLAN <n>: le texte à dire à voix haute, une phrase ou un groupe de phrases courtes.
+VISUEL <n>: une description visuelle courte (une phrase), uniquement des objets concrets,
+des écrans, un bureau ou des icônes — jamais de personnage, jamais de scène narrative.
+Vise une durée totale d'environ {duree} secondes de voix off (environ {duree} × 2,5 mots,
+en comptant uniquement le texte des lignes PLAN). N'écris rien d'autre que les lignes PLAN et VISUEL."""
 
 
 @dataclass
 class Plan:
     numero: int
     texte: str
+    visuel: str = ""
 
 
 def _appeler_anthropic(sujet: str, duree: float, consigne_supplementaire: str = "") -> str:
@@ -52,25 +56,39 @@ def _appeler_anthropic(sujet: str, duree: float, consigne_supplementaire: str = 
 def _parser_plans(texte_brut: str) -> list[Plan]:
     plans: list[Plan] = []
     numero = 0
-    lignes_courantes: list[str] = []
+    lignes_texte: list[str] = []
+    lignes_visuel: list[str] = []
+    mode: str | None = None
 
     def cloturer_plan():
-        if lignes_courantes:
-            plans.append(Plan(numero=numero, texte=" ".join(lignes_courantes).strip()))
-            lignes_courantes.clear()
+        if lignes_texte or lignes_visuel:
+            plans.append(
+                Plan(numero=numero, texte=" ".join(lignes_texte).strip(), visuel=" ".join(lignes_visuel).strip())
+            )
+            lignes_texte.clear()
+            lignes_visuel.clear()
 
     for ligne in texte_brut.splitlines():
         ligne = ligne.strip()
         if not ligne:
             continue
-        if ligne.upper().startswith("PLAN"):
+        majuscule = ligne.upper()
+        if majuscule.startswith("PLAN"):
             cloturer_plan()
             numero += 1
+            mode = "texte"
             reste = ligne.split(":", 1)
             if len(reste) == 2 and reste[1].strip():
-                lignes_courantes.append(reste[1].strip())
-        else:
-            lignes_courantes.append(ligne)
+                lignes_texte.append(reste[1].strip())
+        elif majuscule.startswith("VISUEL"):
+            mode = "visuel"
+            reste = ligne.split(":", 1)
+            if len(reste) == 2 and reste[1].strip():
+                lignes_visuel.append(reste[1].strip())
+        elif mode == "texte":
+            lignes_texte.append(ligne)
+        elif mode == "visuel":
+            lignes_visuel.append(ligne)
     cloturer_plan()
     return plans
 
@@ -125,7 +143,9 @@ def estimer_duree_secondes(plans: list[Plan]) -> float:
 def sauvegarder_script(plans: list[Plan], dossier: Path) -> Path:
     chemin = dossier / "script.json"
     chemin.write_text(
-        json.dumps([{"numero": p.numero, "texte": p.texte} for p in plans], ensure_ascii=False, indent=2),
+        json.dumps(
+            [{"numero": p.numero, "texte": p.texte, "visuel": p.visuel} for p in plans], ensure_ascii=False, indent=2
+        ),
         encoding="utf-8",
     )
     return chemin
@@ -134,7 +154,9 @@ def sauvegarder_script(plans: list[Plan], dossier: Path) -> Path:
 def charger_script(dossier: Path) -> list[Plan]:
     chemin = dossier / "script.json"
     donnees = json.loads(chemin.read_text(encoding="utf-8"))
-    return [Plan(numero=d["numero"], texte=d["texte"]) for d in donnees]
+    # .get("visuel", "") : compatibilité avec les script.json de la Phase 1, écrits avant
+    # l'ajout du champ visuel.
+    return [Plan(numero=d["numero"], texte=d["texte"], visuel=d.get("visuel", "")) for d in donnees]
 
 
 def afficher_script(plans: list[Plan]) -> None:
@@ -142,6 +164,7 @@ def afficher_script(plans: list[Plan]) -> None:
     print("\n--- Script proposé ---")
     for plan in plans:
         print(f"PLAN {plan.numero} : {plan.texte}")
+        print(f"  Visuel : {plan.visuel}")
     print(f"----------------------\nDurée estimée : ~{duree_estimee:.0f} secondes\n")
 
 
