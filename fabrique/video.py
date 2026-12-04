@@ -1,5 +1,6 @@
 from pathlib import Path
 
+import numpy as np
 from moviepy import (
     AudioFileClip,
     ColorClip,
@@ -10,7 +11,7 @@ from moviepy import (
     afx,
     concatenate_videoclips,
 )
-from PIL import ImageFont
+from PIL import Image, ImageDraw, ImageFont
 
 from fabrique import config
 from fabrique.logs import FournisseurError
@@ -47,6 +48,40 @@ def _decouper_lignes(texte: str, largeur_max_px: int) -> str:
     return "\n".join(lignes)
 
 
+def _hauteur_reelle_texte(texte_decoupe: str) -> int:
+    """Mesure par rendu pixel la hauteur réellement occupée par ce texte multi-lignes.
+
+    moviepy calcule sa propre hauteur via une API privée de Pillow
+    (ImageDraw._multiline_spacing) absente des versions récentes de Pillow ; il retombe
+    alors sur un calcul que son propre code qualifie de non fiable, qui sous-estime la
+    hauteur réelle de plus en plus à mesure que le nombre de lignes augmente, tronquant
+    les dernières lignes des sous-titres longs. On mesure donc nous-mêmes, sur un canvas
+    de secours volontairement surdimensionné pour ne jamais couper la mesure elle-même.
+    """
+    police = ImageFont.truetype(POLICE, TAILLE_POLICE_SOUS_TITRE)
+    ascent, _ = police.getmetrics()
+    nb_lignes = texte_decoupe.count("\n") + 1
+    hauteur_scratch = ascent + nb_lignes * (TAILLE_POLICE_SOUS_TITRE * 2)
+
+    image = Image.new("L", (LARGEUR_SOUS_TITRE_PX, hauteur_scratch), color=255)
+    dessin = ImageDraw.Draw(image)
+    dessin.multiline_text(
+        (LARGEUR_SOUS_TITRE_PX // 2, ascent + STROKE_WIDTH_SOUS_TITRE),
+        texte_decoupe,
+        font=police,
+        fill=0,
+        stroke_width=STROKE_WIDTH_SOUS_TITRE,
+        stroke_fill=0,
+        spacing=4,
+        align="center",
+        anchor="ms",
+    )
+    pixels = np.array(image)
+    lignes_encrees = np.where((pixels < 250).any(axis=1))[0]
+    marge_securite_px = 2
+    return int(lignes_encrees.max()) + 1 + marge_securite_px
+
+
 def _position_bandeau(hauteur_texte: int, marge_basse: int, padding: int = PADDING_BANDEAU_PX) -> tuple[int, int]:
     """Calcule (y du bandeau, hauteur du bandeau) pour que le bandeau + son padding
     englobent tout le texte (y compris les descendantes des g, p, j) et respectent
@@ -68,6 +103,7 @@ def _plan_en_clip(chemin_image: Path, chemin_voix: Path, texte: str):
     image_animee = image.resized(lambda t: 1 + ZOOM_PAR_SECONDE * t).with_position("center")
 
     texte_decoupe = _decouper_lignes(texte, LARGEUR_SOUS_TITRE_PX - MARGE_SECURITE_STROKE_PX)
+    hauteur_sous_titre = _hauteur_reelle_texte(texte_decoupe)
 
     sous_titre = TextClip(
         font=POLICE,
@@ -76,9 +112,13 @@ def _plan_en_clip(chemin_image: Path, chemin_voix: Path, texte: str):
         color="white",
         stroke_color="black",
         stroke_width=STROKE_WIDTH_SOUS_TITRE,
-        size=(LARGEUR_SOUS_TITRE_PX, None),
+        size=(LARGEUR_SOUS_TITRE_PX, hauteur_sous_titre),
         method="caption",
         text_align="center",
+        # moviepy centre verticalement par défaut en utilisant sa propre estimation
+        # (non fiable) de la hauteur du texte, ce qui décale le dessin réel par
+        # rapport à notre mesure. "top" ancre le dessin exactement là où on l'a mesuré.
+        vertical_align="top",
     ).with_duration(duree)
 
     y_bandeau, hauteur_bandeau = _position_bandeau(sous_titre.h, config.SOUS_TITRE_MARGE_BASSE_PX)
