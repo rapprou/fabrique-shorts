@@ -1,3 +1,4 @@
+import json
 from unittest.mock import patch
 
 from fabrique.script import Plan
@@ -35,6 +36,13 @@ def test_valider_le_script_produit_une_video_et_affiche_le_chemin(tmp_path, caps
     fichiers_produits = list(tmp_path.glob("*/video.mp4"))
     assert len(fichiers_produits) == 1
     assert fichiers_produits[0].exists()
+
+    dossier = fichiers_produits[0].parent
+    script_sauvegarde = json.loads((dossier / "script.json").read_text(encoding="utf-8"))
+    assert script_sauvegarde == [
+        {"numero": 1, "texte": "Un plan"},
+        {"numero": 2, "texte": "Un autre plan"},
+    ]
 
 
 def test_deux_productions_du_meme_sujet_ne_s_ecrasent_pas(tmp_path, monkeypatch):

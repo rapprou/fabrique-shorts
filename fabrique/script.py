@@ -1,4 +1,6 @@
+import json
 from dataclasses import dataclass
+from pathlib import Path
 
 from anthropic import Anthropic
 
@@ -91,6 +93,21 @@ def reecrire_script(sujet: str, plans_precedents: list[Plan]) -> list[Plan]:
     if not plans:
         raise FournisseurError("Anthropic (script)", "réécriture du script", "réponse vide ou sans plan reconnaissable")
     return plans
+
+
+def sauvegarder_script(plans: list[Plan], dossier: Path) -> Path:
+    chemin = dossier / "script.json"
+    chemin.write_text(
+        json.dumps([{"numero": p.numero, "texte": p.texte} for p in plans], ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+    return chemin
+
+
+def charger_script(dossier: Path) -> list[Plan]:
+    chemin = dossier / "script.json"
+    donnees = json.loads(chemin.read_text(encoding="utf-8"))
+    return [Plan(numero=d["numero"], texte=d["texte"]) for d in donnees]
 
 
 def afficher_script(plans: list[Plan]) -> None:

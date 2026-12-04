@@ -5,7 +5,7 @@ from fabrique import workdir
 from fabrique.images import generer_images_pour_plans
 from fabrique.logs import FournisseurError, log_erreur, log_etape
 from fabrique.music import choisir_musique
-from fabrique.script import afficher_script, demander_validation, generer_script, reecrire_script
+from fabrique.script import afficher_script, demander_validation, generer_script, reecrire_script, sauvegarder_script
 from fabrique.video import assembler_video
 from fabrique.voice import generer_voix_pour_plans
 
@@ -42,6 +42,7 @@ def main(argv: list[str] | None = None) -> int:
             return 0
 
         dossier = workdir.create_workdir(sujet)
+        sauvegarder_script(plans, dossier)
 
         log_etape("Génération de la voix off...")
         chemins_voix = generer_voix_pour_plans(plans, dossier)

@@ -4,7 +4,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from fabrique.logs import FournisseurError
-from fabrique.script import Plan, _parser_plans, generer_script, reecrire_script
+from fabrique.script import Plan, _parser_plans, charger_script, generer_script, reecrire_script, sauvegarder_script
 
 TEXTE_EXEMPLE = """PLAN 1: Les abeilles parlent un langage secret.
 PLAN 2: Elles dansent pour indiquer où trouver des fleurs.
@@ -110,3 +110,14 @@ def test_appel_anthropic_desactive_la_reflexion(anthropic_cls):
 
     _, kwargs = anthropic_cls.return_value.messages.create.call_args
     assert kwargs.get("thinking") == {"type": "disabled"}
+
+
+def test_sauvegarder_puis_charger_script_redonne_les_memes_plans(tmp_path):
+    plans = [Plan(numero=1, texte="Premier plan"), Plan(numero=2, texte="Second plan")]
+
+    chemin = sauvegarder_script(plans, tmp_path)
+
+    assert chemin == tmp_path / "script.json"
+    assert chemin.exists()
+    assert charger_script(tmp_path) == plans
+
