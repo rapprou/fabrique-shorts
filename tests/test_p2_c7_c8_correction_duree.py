@@ -20,6 +20,7 @@ def test_duree_hors_tolerance_regenere_le_script_et_revalide_avant_la_voix(tmp_p
         # Validation initiale, puis validation du script corrigé.
         patch("fabrique.cli.demander_validation", side_effect=["v", "v"]),
         patch("fabrique.cli.corriger_script_pour_duree", return_value=PLANS_CORRIGES) as correction_mock,
+        patch("fabrique.cli.corriger_script_mots") as correction_mots_mock,  # filet de sécurité
         patch("fabrique.cli.generer_voix_pour_plans", return_value={1: tmp_path / "v1.mp3"}) as voix_mock,
         # Premier essai : 45s (hors tolérance pour une cible de 30s) ; après correction : 30s (dans la tolérance).
         patch("fabrique.cli.duree_audio", side_effect=[45.0, 30.0]),
@@ -44,6 +45,7 @@ def test_duree_hors_tolerance_regenere_le_script_et_revalide_avant_la_voix(tmp_p
 
     sortie = capsys.readouterr().out
     assert "Script corrigé" in sortie  # le script corrigé a bien été réaffiché pour validation
+    correction_mots_mock.assert_not_called()
 
 
 def test_duree_toujours_hors_tolerance_apres_correction_arrete_sans_image_ni_video(tmp_path, capsys, monkeypatch):
@@ -53,6 +55,7 @@ def test_duree_toujours_hors_tolerance_apres_correction_arrete_sans_image_ni_vid
         patch("fabrique.cli.generer_script", return_value=PLANS_INITIAUX),
         patch("fabrique.cli.demander_validation", side_effect=["v", "v"]),
         patch("fabrique.cli.corriger_script_pour_duree", return_value=PLANS_CORRIGES),
+        patch("fabrique.cli.corriger_script_mots") as correction_mots_mock,  # filet de sécurité
         patch("fabrique.cli.generer_voix_pour_plans", return_value={1: tmp_path / "v1.mp3"}),
         # Hors tolérance avant ET après la correction.
         patch("fabrique.cli.duree_audio", side_effect=[45.0, 44.0]),
@@ -68,6 +71,7 @@ def test_duree_toujours_hors_tolerance_apres_correction_arrete_sans_image_ni_vid
     assert "hors tolérance" in erreur
     images_mock.assert_not_called()
     video_mock.assert_not_called()
+    correction_mots_mock.assert_not_called()
     assert list(tmp_path.glob("**/video.mp4")) == []
 
 
@@ -79,6 +83,7 @@ def test_abandon_pendant_la_validation_du_script_corrige_arrete_proprement(tmp_p
         # Validation initiale, puis abandon sur le script corrigé.
         patch("fabrique.cli.demander_validation", side_effect=["v", "a"]),
         patch("fabrique.cli.corriger_script_pour_duree", return_value=PLANS_CORRIGES),
+        patch("fabrique.cli.corriger_script_mots") as correction_mots_mock,  # filet de sécurité
         patch("fabrique.cli.generer_voix_pour_plans", return_value={1: tmp_path / "v1.mp3"}) as voix_mock,
         patch("fabrique.cli.duree_audio", return_value=45.0),
         patch("fabrique.cli.generer_images_pour_plans") as images_mock,
@@ -91,3 +96,4 @@ def test_abandon_pendant_la_validation_du_script_corrige_arrete_proprement(tmp_p
     assert "abandonnée" in capsys.readouterr().out
     assert voix_mock.call_count == 1, "pas de nouvelle génération de voix après abandon"
     images_mock.assert_not_called()
+    correction_mots_mock.assert_not_called()

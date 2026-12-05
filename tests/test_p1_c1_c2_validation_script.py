@@ -26,6 +26,7 @@ def test_p1_c1_script_affiche_avant_toute_generation_voix_ou_image(tmp_path, cap
 
     with (
         patch("fabrique.cli.generer_script", return_value=PLANS_EXEMPLE),
+        patch("fabrique.cli.corriger_script_mots") as correction_mots_mock,  # filet de sécurité
         patch("fabrique.cli.demander_validation", return_value="v"),
         patch("fabrique.cli.generer_voix_pour_plans", side_effect=fausse_voix),
         patch("fabrique.cli.duree_audio", return_value=15.0),  # 2 plans × 15s = 30s, dans la tolérance
@@ -46,6 +47,7 @@ def test_p1_c1_script_affiche_avant_toute_generation_voix_ou_image(tmp_path, cap
     # Le script doit être visible dans la sortie AVANT que voix/images ne soient appelées.
     assert ordre == ["voix", "images"], "voix/images n'ont pas été appelées dans l'ordre attendu"
     assert position_script < len(sortie)  # le texte du script est bien présent avant la fin
+    correction_mots_mock.assert_not_called()
 
 
 def test_p1_c2_reecrire_ne_genere_ni_voix_ni_image_avant_validation_finale(tmp_path, capsys, monkeypatch):
@@ -53,6 +55,7 @@ def test_p1_c2_reecrire_ne_genere_ni_voix_ni_image_avant_validation_finale(tmp_p
 
     with (
         patch("fabrique.cli.generer_script", return_value=PLANS_EXEMPLE) as script_mock,
+        patch("fabrique.cli.corriger_script_mots") as correction_mots_mock,  # filet de sécurité
         patch("fabrique.cli.reecrire_script", return_value=PLANS_REECRITS) as reecrire_mock,
         patch("fabrique.cli.demander_validation", side_effect=["r", "v"]),
         patch("fabrique.cli.generer_voix_pour_plans", return_value={1: tmp_path / "v1.mp3"}) as voix_mock,
@@ -71,5 +74,6 @@ def test_p1_c2_reecrire_ne_genere_ni_voix_ni_image_avant_validation_finale(tmp_p
     reecrire_mock.assert_called_once()
     voix_mock.assert_called_once()
     images_mock.assert_called_once()
+    correction_mots_mock.assert_not_called()
     sortie = capsys.readouterr().out
     assert "Version réécrite" in sortie

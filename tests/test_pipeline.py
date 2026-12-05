@@ -4,7 +4,14 @@ from unittest.mock import patch
 
 from fabrique.script import Plan
 
-PLANS_EXEMPLE = [Plan(numero=1, texte="Un plan"), Plan(numero=2, texte="Un autre plan")]
+# ~90 mots au total (MOTS_PAR_SECONDE=3.0 -> ~30s estimées, dans la tolérance par défaut) :
+# passe le contrôle de durée estimée avant affichage sans déclencher de régénération —
+# ces tests ne portent pas sur ce mécanisme, inutile de le solliciter (et ça éviterait
+# un vrai appel réseau si le mock de secours venait à manquer).
+PLANS_EXEMPLE = [
+    Plan(numero=1, texte="Un plan " + " ".join(["mot"] * 44) + "."),
+    Plan(numero=2, texte="Un autre plan " + " ".join(["mot"] * 43) + "."),
+]
 
 
 def _patches_bout_en_bout():
@@ -14,6 +21,7 @@ def _patches_bout_en_bout():
 
     return [
         patch("fabrique.cli.generer_script", return_value=PLANS_EXEMPLE),
+        patch("fabrique.cli.corriger_script_mots"),  # filet de sécurité : jamais appelé ici
         patch("fabrique.cli.demander_validation", return_value="v"),
         patch("fabrique.cli.generer_voix_pour_plans", return_value={1: "voix1", 2: "voix2"}),
         # 2 plans × 15s = 30s, égal à la durée par défaut : reste dans la tolérance, pas de correction déclenchée.
@@ -45,10 +53,9 @@ def test_valider_le_script_produit_une_video_et_affiche_le_chemin(tmp_path, caps
 
     dossier = fichiers_produits[0].parent
     script_sauvegarde = json.loads((dossier / "script.json").read_text(encoding="utf-8"))
-    assert script_sauvegarde == [
-        {"numero": 1, "texte": "Un plan", "visuel": ""},
-        {"numero": 2, "texte": "Un autre plan", "visuel": ""},
-    ]
+    assert [p["numero"] for p in script_sauvegarde] == [1, 2]
+    assert script_sauvegarde[0]["texte"].startswith("Un plan ")
+    assert script_sauvegarde[1]["texte"].startswith("Un autre plan ")
 
 
 def test_deux_productions_du_meme_sujet_ne_s_ecrasent_pas(tmp_path, monkeypatch):
@@ -72,6 +79,7 @@ def test_abandonner_le_script_ne_produit_aucune_video(tmp_path, capsys, monkeypa
 
     with (
         patch("fabrique.cli.generer_script", return_value=PLANS_EXEMPLE),
+        patch("fabrique.cli.corriger_script_mots"),  # filet de sécurité : jamais appelé ici
         patch("fabrique.cli.demander_validation", return_value="a"),
         patch("fabrique.cli.generer_voix_pour_plans") as voix_mock,
         patch("fabrique.cli.generer_images_pour_plans") as images_mock,

@@ -8,6 +8,7 @@ from fabrique.music import choisir_musique
 from fabrique.script import (
     ScriptTronqueError,
     afficher_script,
+    corriger_script_mots,
     corriger_script_pour_duree,
     demander_validation,
     estimer_duree_secondes,
@@ -44,20 +45,35 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 MAX_REGENERATIONS_SCRIPT = 2
 
 
-def _script_fiable(generer, duree: float):
+def _script_fiable(generer_initial, sujet: str, duree: float):
     """Génère un script en filtrant les réponses tronquées (jamais affichées à
     valider), et redemande si la durée estimée est hors tolérance, avant de montrer
     quoi que ce soit à l'utilisateur — au plus MAX_REGENERATIONS_SCRIPT régénérations.
+    À partir de la 2e tentative, l'ajustement reçoit le script précédent et l'écart de
+    mots à combler, au lieu de repartir de zéro (PLAN Phase 2, P2-C4). Parmi toutes les
+    tentatives non tronquées, le résultat retourné est celui dont la durée estimée est
+    la plus proche de la cible — pas forcément la dernière tentative.
     Retourne (plans, avertissement) ; avertissement est None sauf si la durée reste
-    hors tolérance après toutes les tentatives (le script est alors quand même
-    retourné, avec un avertissement clair à afficher)."""
+    hors tolérance après toutes les tentatives."""
     tolerance = config.tolerance_duree_secondes(duree)
+    plans_precedents = None
+    meilleur_plans = None
+    meilleur_ecart = None
 
     for tentative in range(MAX_REGENERATIONS_SCRIPT + 1):
         try:
-            plans = generer()
+            plans = generer_initial() if plans_precedents is None else corriger_script_mots(
+                sujet, plans_precedents, duree
+            )
         except ScriptTronqueError:
+            plans_precedents = None
             if tentative == MAX_REGENERATIONS_SCRIPT:
+                if meilleur_plans is not None:
+                    return meilleur_plans, (
+                        f"durée estimée ~{estimer_duree_secondes(meilleur_plans):.0f}s hors tolérance "
+                        f"(visée {duree:.0f}s ± {tolerance:.1f}s) — la dernière tentative était tronquée, "
+                        "le script le plus proche de la cible est affiché à la place."
+                    )
                 raise FournisseurError(
                     "Anthropic (script)",
                     "génération du script",
@@ -69,16 +85,21 @@ def _script_fiable(generer, duree: float):
             )
             continue
 
+        plans_precedents = plans
         duree_estimee = estimer_duree_secondes(plans)
-        if abs(duree_estimee - duree) <= tolerance:
+        ecart = abs(duree_estimee - duree)
+        if meilleur_ecart is None or ecart < meilleur_ecart:
+            meilleur_plans, meilleur_ecart = plans, ecart
+
+        if ecart <= tolerance:
             return plans, None
 
         if tentative == MAX_REGENERATIONS_SCRIPT:
             avertissement = (
-                f"durée estimée ~{duree_estimee:.0f}s hors tolérance "
+                f"durée estimée ~{estimer_duree_secondes(meilleur_plans):.0f}s hors tolérance "
                 f"(visée {duree:.0f}s ± {tolerance:.1f}s) malgré les tentatives de correction."
             )
-            return plans, avertissement
+            return meilleur_plans, avertissement
 
         log_etape(
             f"Durée estimée ~{duree_estimee:.0f}s hors tolérance "
@@ -105,7 +126,7 @@ def _valider_script(plans, sujet: str, duree: float, avertissement: str | None =
 
 
 def _obtenir_script_valide(sujet: str, duree: float):
-    plans, avertissement = _script_fiable(lambda: generer_script(sujet, duree), duree)
+    plans, avertissement = _script_fiable(lambda: generer_script(sujet, duree), sujet, duree)
     return _valider_script(plans, sujet, duree, avertissement)
 
 
@@ -151,7 +172,7 @@ def main(argv: list[str] | None = None) -> int:
                 f"(visée {duree_visee:.0f}s ± {tolerance:.1f}s) — correction du script..."
             )
             plans_corriges, avertissement = _script_fiable(
-                lambda: corriger_script_pour_duree(sujet, plans, duree_visee, duree_mesuree), duree_visee
+                lambda: corriger_script_pour_duree(sujet, plans, duree_visee, duree_mesuree), sujet, duree_visee
             )
             plans = _valider_script(plans_corriges, sujet, duree_visee, avertissement)
             if plans is None:
