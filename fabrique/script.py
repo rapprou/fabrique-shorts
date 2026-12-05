@@ -17,10 +17,11 @@ géométriques simples, de pictogrammes abstraits et de blocs de couleur unis �
 un écran ou un document par des rectangles et des barres colorées, dans un style de
 maquette d'interface épurée.
 
-Contrainte stricte : le texte de toutes les lignes PLAN réunies ne doit pas dépasser {budget_mots} mots
-au total, répartis sur au maximum {nb_plans_max} plans, pour une durée de voix off visée d'environ
-{duree:.0f} secondes (à raison d'environ {mots_par_seconde:.1f} mots par seconde). Ce budget de mots
-est un plafond à respecter strictement : rester en dessous vaut mieux que le dépasser.
+Structure précise à respecter : exactement {nb_plans} plans, chacun avec un texte PLAN
+d'entre {mots_min_par_plan} et {mots_max_par_plan} mots. Cela donne un total d'environ
+{budget_mots} mots pour une durée de voix off visée d'environ {duree:.0f} secondes (à raison
+d'environ {mots_par_seconde:.1f} mots par seconde). Ce nombre de plans et cette fourchette de
+mots par plan sont à respecter aussi précisément que possible, pas seulement comme un plafond.
 N'écris rien d'autre que les lignes PLAN et VISUEL."""
 
 
@@ -69,7 +70,9 @@ def _appeler_anthropic(sujet: str, duree: float, consigne_supplementaire: str = 
             system=PROMPT_SYSTEME.format(
                 duree=duree,
                 budget_mots=config.budget_mots(duree),
-                nb_plans_max=config.nb_plans_max(duree),
+                nb_plans=config.nb_plans_cible(duree),
+                mots_min_par_plan=config.MOTS_MIN_PAR_PLAN,
+                mots_max_par_plan=config.MOTS_MAX_PAR_PLAN,
                 mots_par_seconde=config.MOTS_PAR_SECONDE,
             ),
             messages=[{"role": "user", "content": f"Sujet : {sujet}\n{consigne_supplementaire}"}],
@@ -167,14 +170,40 @@ def corriger_script_pour_duree(
         f"Le script précédent faisait {nb_mots_actuel} mots pour une voix off mesurée à "
         f"{duree_mesuree:.1f} secondes, alors que la cible est {duree_visee:.0f} secondes "
         f"(environ {nb_mots_vise} mots). Réécris-le entièrement en visant environ {nb_mots_vise} mots "
-        f"au total pour le texte des lignes PLAN, répartis sur au maximum {config.nb_plans_max(duree_visee)} "
-        f"plans :\n{ancien}"
+        f"au total pour le texte des lignes PLAN, répartis sur exactement {config.nb_plans_cible(duree_visee)} "
+        f"plans de {config.MOTS_MIN_PAR_PLAN} à {config.MOTS_MAX_PAR_PLAN} mots chacun :\n{ancien}"
     )
     texte_brut, stop_reason = _appeler_anthropic(sujet, duree_visee, consigne)
     plans = _parser_plans(texte_brut)
     if not plans:
         raise FournisseurError(
             "Anthropic (script)", "correction du script pour la durée", "réponse vide ou sans plan reconnaissable"
+        )
+    if _est_tronque(plans, stop_reason):
+        raise ScriptTronqueError(plans)
+    return plans
+
+
+def corriger_script_mots(sujet: str, plans_precedents: list[Plan], duree_visee: float) -> list[Plan]:
+    """Ajuste le script à partir du nombre de mots de la tentative précédente et de
+    l'écart à combler (mots à ajouter ou à retirer), au lieu de repartir de zéro à
+    chaque régénération silencieuse avant affichage (PLAN Phase 2, P2-C4)."""
+    nb_mots_actuel = nb_mots_total(plans_precedents)
+    nb_mots_vise = config.budget_mots(duree_visee)
+    ecart = nb_mots_vise - nb_mots_actuel
+    consigne_ecart = f"ajoute environ {ecart} mots au total" if ecart > 0 else f"retire environ {-ecart} mots au total"
+    ancien = "\n".join(f"PLAN {p.numero}: {p.texte}" for p in plans_precedents)
+    consigne = (
+        f"Le script précédent faisait {nb_mots_actuel} mots, pour une cible de {nb_mots_vise} mots : "
+        f"{consigne_ecart}. Réécris-le entièrement en répartissant le total sur exactement "
+        f"{config.nb_plans_cible(duree_visee)} plans de {config.MOTS_MIN_PAR_PLAN} à "
+        f"{config.MOTS_MAX_PAR_PLAN} mots chacun :\n{ancien}"
+    )
+    texte_brut, stop_reason = _appeler_anthropic(sujet, duree_visee, consigne)
+    plans = _parser_plans(texte_brut)
+    if not plans:
+        raise FournisseurError(
+            "Anthropic (script)", "ajustement du nombre de mots", "réponse vide ou sans plan reconnaissable"
         )
     if _est_tronque(plans, stop_reason):
         raise ScriptTronqueError(plans)

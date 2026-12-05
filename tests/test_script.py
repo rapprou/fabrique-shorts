@@ -12,6 +12,7 @@ from fabrique.script import (
     _parser_plans,
     afficher_script,
     charger_script,
+    corriger_script_mots,
     corriger_script_pour_duree,
     estimer_duree_secondes,
     generer_script,
@@ -169,16 +170,18 @@ def test_generer_script_transmet_la_duree_visee_au_prompt(anthropic_cls):
 
 @patch("fabrique.script.config.ANTHROPIC_API_KEY", "fausse-cle")
 @patch("fabrique.script.Anthropic")
-def test_generer_script_transmet_un_budget_de_mots_et_un_plafond_de_plans(anthropic_cls):
+def test_generer_script_transmet_un_budget_de_mots_et_un_nombre_de_plans_precis(anthropic_cls):
     anthropic_cls.return_value.messages.create.return_value = _fausse_reponse(_bloc_text(TEXTE_COMPLET))
 
-    generer_script("les abeilles", duree=15)
+    generer_script("les abeilles", duree=60)
 
     _, kwargs = anthropic_cls.return_value.messages.create.call_args
     systeme = kwargs["system"]
-    # 15s x 3.0 mots/s = 45 mots ; 15 // 4 = 3 plans.
-    assert "45" in systeme
-    assert "3" in systeme
+    # 60s x 3.0 mots/s = 180 mots ; 180 / 22.5 = 8 plans précis (pas un plafond), de 20 à 25 mots.
+    assert "180" in systeme
+    assert "exactement 8 plans" in systeme
+    assert "20" in systeme
+    assert "25" in systeme
 
 
 @patch("fabrique.script.config.ANTHROPIC_API_KEY", "fausse-cle")
@@ -295,6 +298,44 @@ def test_corriger_script_pour_duree_indique_l_ecart_mesure(anthropic_cls):
     # compte visé (budget_mots(30) = 90), pas seulement "raccourcis".
     assert "4 mots" in consigne
     assert "90" in consigne
+
+
+@patch("fabrique.script.config.ANTHROPIC_API_KEY", "fausse-cle")
+@patch("fabrique.script.Anthropic")
+def test_corriger_script_mots_indique_le_compte_et_l_ecart_a_combler(anthropic_cls):
+    autre_texte = "PLAN 1: Version plus longue.\nVISUEL 1: Un bloc orange."
+    anthropic_cls.return_value.messages.create.return_value = _fausse_reponse(_bloc_text(autre_texte))
+
+    # "un deux trois quatre" = 4 mots ; budget_mots(30) = 90 ; écart = +86.
+    plans_precedents = [Plan(numero=1, texte="un deux trois quatre", visuel="Un bloc bleu.")]
+    nouveaux_plans = corriger_script_mots("les abeilles", plans_precedents, duree_visee=30)
+
+    assert nouveaux_plans[0].texte == "Version plus longue."
+    _, kwargs = anthropic_cls.return_value.messages.create.call_args
+    consigne = kwargs["messages"][0]["content"]
+    assert "4 mots" in consigne
+    assert "90 mots" in consigne
+    assert "ajoute environ 86 mots" in consigne
+    # Le script précédent est bien transmis (pas de repartir de zéro).
+    assert "un deux trois quatre" in consigne
+    # Répartition précise, pas un plafond.
+    assert "exactement" in consigne
+
+
+@patch("fabrique.script.config.ANTHROPIC_API_KEY", "fausse-cle")
+@patch("fabrique.script.Anthropic")
+def test_corriger_script_mots_demande_de_retirer_si_trop_long(anthropic_cls):
+    autre_texte = "PLAN 1: Version plus courte.\nVISUEL 1: Un bloc orange."
+    anthropic_cls.return_value.messages.create.return_value = _fausse_reponse(_bloc_text(autre_texte))
+
+    texte_200_mots = " ".join(["mot"] * 200)
+    plans_precedents = [Plan(numero=1, texte=texte_200_mots, visuel="Un bloc bleu.")]
+    corriger_script_mots("les abeilles", plans_precedents, duree_visee=30)
+
+    _, kwargs = anthropic_cls.return_value.messages.create.call_args
+    consigne = kwargs["messages"][0]["content"]
+    assert "200 mots" in consigne
+    assert "retire environ 110 mots" in consigne
 
 
 def test_sauvegarder_puis_charger_script_redonne_les_memes_plans(tmp_path):
