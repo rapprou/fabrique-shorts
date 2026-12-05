@@ -122,6 +122,19 @@ def test_reecrire_script_redemande_un_script(anthropic_cls):
 
 @patch("fabrique.script.config.ANTHROPIC_API_KEY", "fausse-cle")
 @patch("fabrique.script.Anthropic")
+def test_reecrire_script_propage_la_langue_espagnole(anthropic_cls):
+    autre_texte = "PLAN 1: Versión nueva.\nVISUEL 1: Un rectángulo azul."
+    anthropic_cls.return_value.messages.create.return_value = _fausse_reponse(_bloc_text(autre_texte))
+
+    plans_precedents = [Plan(numero=1, texte="texto anterior")]
+    reecrire_script("las abejas", plans_precedents, langue="es")
+
+    _, kwargs = anthropic_cls.return_value.messages.create.call_args
+    assert "usted" in kwargs["system"]
+
+
+@patch("fabrique.script.config.ANTHROPIC_API_KEY", "fausse-cle")
+@patch("fabrique.script.Anthropic")
 def test_reponse_avec_bloc_thinking_puis_texte_extrait_le_texte(anthropic_cls):
     anthropic_cls.return_value.messages.create.return_value = _fausse_reponse(
         _bloc_thinking(), _bloc_text(TEXTE_COMPLET)
@@ -182,6 +195,33 @@ def test_generer_script_transmet_un_budget_de_mots_et_un_nombre_de_plans_precis(
     assert "exactement 8 plans" in systeme
     assert "20" in systeme
     assert "25" in systeme
+
+
+@patch("fabrique.script.config.ANTHROPIC_API_KEY", "fausse-cle")
+@patch("fabrique.script.Anthropic")
+def test_generer_script_sans_langue_precisee_consigne_le_francais_et_le_vouvoiement(anthropic_cls):
+    anthropic_cls.return_value.messages.create.return_value = _fausse_reponse(_bloc_text(TEXTE_COMPLET))
+
+    generer_script("les abeilles", duree=30)
+
+    _, kwargs = anthropic_cls.return_value.messages.create.call_args
+    systeme = kwargs["system"]
+    assert "français" in systeme
+    assert "vouvoiement" in systeme
+
+
+@patch("fabrique.script.config.ANTHROPIC_API_KEY", "fausse-cle")
+@patch("fabrique.script.Anthropic")
+def test_generer_script_en_espagnol_consigne_l_espagnol_et_le_usted(anthropic_cls):
+    anthropic_cls.return_value.messages.create.return_value = _fausse_reponse(_bloc_text(TEXTE_COMPLET))
+
+    generer_script("las abejas", duree=30, langue="es")
+
+    _, kwargs = anthropic_cls.return_value.messages.create.call_args
+    systeme = kwargs["system"]
+    assert "espagnol d'Espagne" in systeme
+    assert "usted" in systeme
+    assert "français" not in systeme
 
 
 @patch("fabrique.script.config.ANTHROPIC_API_KEY", "fausse-cle")
@@ -332,6 +372,19 @@ def test_corriger_script_pour_duree_reproduit_le_cas_reel_51_7s_mesurees_pour_60
 
 @patch("fabrique.script.config.ANTHROPIC_API_KEY", "fausse-cle")
 @patch("fabrique.script.Anthropic")
+def test_corriger_script_pour_duree_propage_la_langue_espagnole(anthropic_cls):
+    autre_texte = "PLAN 1: Versión corregida.\nVISUEL 1: Un bloque naranja."
+    anthropic_cls.return_value.messages.create.return_value = _fausse_reponse(_bloc_text(autre_texte))
+
+    plans_precedents = [Plan(numero=1, texte="texto anterior demasiado largo", visuel="Un bloque azul.")]
+    corriger_script_pour_duree("las abejas", plans_precedents, duree_visee=30, duree_mesuree=42.3, langue="es")
+
+    _, kwargs = anthropic_cls.return_value.messages.create.call_args
+    assert "usted" in kwargs["system"]
+
+
+@patch("fabrique.script.config.ANTHROPIC_API_KEY", "fausse-cle")
+@patch("fabrique.script.Anthropic")
 def test_corriger_script_mots_indique_le_compte_et_l_ecart_a_combler(anthropic_cls):
     autre_texte = "PLAN 1: Version plus longue.\nVISUEL 1: Un bloc orange."
     anthropic_cls.return_value.messages.create.return_value = _fausse_reponse(_bloc_text(autre_texte))
@@ -350,6 +403,19 @@ def test_corriger_script_mots_indique_le_compte_et_l_ecart_a_combler(anthropic_c
     assert "un deux trois quatre" in consigne
     # Répartition précise, pas un plafond.
     assert "exactement" in consigne
+
+
+@patch("fabrique.script.config.ANTHROPIC_API_KEY", "fausse-cle")
+@patch("fabrique.script.Anthropic")
+def test_corriger_script_mots_propage_la_langue_espagnole(anthropic_cls):
+    autre_texte = "PLAN 1: Versión más larga.\nVISUEL 1: Un bloque naranja."
+    anthropic_cls.return_value.messages.create.return_value = _fausse_reponse(_bloc_text(autre_texte))
+
+    plans_precedents = [Plan(numero=1, texte="uno dos tres cuatro", visuel="Un bloque azul.")]
+    corriger_script_mots("las abejas", plans_precedents, duree_visee=30, langue="es")
+
+    _, kwargs = anthropic_cls.return_value.messages.create.call_args
+    assert "usted" in kwargs["system"]
 
 
 @patch("fabrique.script.config.ANTHROPIC_API_KEY", "fausse-cle")

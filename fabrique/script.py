@@ -22,6 +22,12 @@ d'entre {mots_min_par_plan} et {mots_max_par_plan} mots. Cela donne un total d'e
 {budget_mots} mots pour une durée de voix off visée d'environ {duree:.0f} secondes (à raison
 d'environ {mots_par_seconde:.1f} mots par seconde). Ce nombre de plans et cette fourchette de
 mots par plan sont à respecter aussi précisément que possible, pas seulement comme un plafond.
+
+Rédige le texte des lignes PLAN uniquement en {langue_nom}, {consigne_registre}. Les lignes
+VISUEL ne dépendent jamais de cette langue : elles décrivent toujours des formes et
+pictogrammes abstraits, et ne servent qu'à guider la génération d'image, jamais montrées
+au spectateur.
+
 N'écris rien d'autre que les lignes PLAN et VISUEL."""
 
 
@@ -58,10 +64,13 @@ def _est_tronque(plans: list[Plan], stop_reason: str) -> bool:
     return False
 
 
-def _appeler_anthropic(sujet: str, duree: float, consigne_supplementaire: str = "") -> tuple[str, str]:
+def _appeler_anthropic(
+    sujet: str, duree: float, consigne_supplementaire: str = "", langue: str = config.LANGUE_PAR_DEFAUT
+) -> tuple[str, str]:
     if not config.ANTHROPIC_API_KEY:
         raise FournisseurError("Anthropic (script)", "génération du script", "ANTHROPIC_API_KEY manquante")
 
+    infos_langue = config.LANGUES[langue]
     client = Anthropic(api_key=config.ANTHROPIC_API_KEY)
     try:
         reponse = client.messages.create(
@@ -74,6 +83,8 @@ def _appeler_anthropic(sujet: str, duree: float, consigne_supplementaire: str = 
                 mots_min_par_plan=config.MOTS_MIN_PAR_PLAN,
                 mots_max_par_plan=config.MOTS_MAX_PAR_PLAN,
                 mots_par_seconde=config.MOTS_PAR_SECONDE,
+                langue_nom=infos_langue["nom"],
+                consigne_registre=infos_langue["consigne_registre"],
             ),
             messages=[{"role": "user", "content": f"Sujet : {sujet}\n{consigne_supplementaire}"}],
             # claude-haiku-5-5 réfléchit par défaut (bloc "thinking" avant le texte) ; inutile
@@ -133,10 +144,12 @@ def _parser_plans(texte_brut: str) -> list[Plan]:
     return plans
 
 
-def generer_script(sujet: str, duree: float = config.DUREE_VISEE_SECONDES) -> list[Plan]:
+def generer_script(
+    sujet: str, duree: float = config.DUREE_VISEE_SECONDES, langue: str = config.LANGUE_PAR_DEFAUT
+) -> list[Plan]:
     if not sujet or not sujet.strip():
         raise ValueError("Le sujet ne peut pas être vide.")
-    texte_brut, stop_reason = _appeler_anthropic(sujet, duree)
+    texte_brut, stop_reason = _appeler_anthropic(sujet, duree, langue=langue)
     plans = _parser_plans(texte_brut)
     if not plans:
         raise FournisseurError("Anthropic (script)", "génération du script", "réponse vide ou sans plan reconnaissable")
@@ -145,10 +158,15 @@ def generer_script(sujet: str, duree: float = config.DUREE_VISEE_SECONDES) -> li
     return plans
 
 
-def reecrire_script(sujet: str, plans_precedents: list[Plan], duree: float = config.DUREE_VISEE_SECONDES) -> list[Plan]:
+def reecrire_script(
+    sujet: str,
+    plans_precedents: list[Plan],
+    duree: float = config.DUREE_VISEE_SECONDES,
+    langue: str = config.LANGUE_PAR_DEFAUT,
+) -> list[Plan]:
     ancien = "\n".join(f"PLAN {p.numero}: {p.texte}" for p in plans_precedents)
     consigne = f"Le script précédent ne convenait pas, réécris-le entièrement :\n{ancien}"
-    texte_brut, stop_reason = _appeler_anthropic(sujet, duree, consigne)
+    texte_brut, stop_reason = _appeler_anthropic(sujet, duree, consigne, langue=langue)
     plans = _parser_plans(texte_brut)
     if not plans:
         raise FournisseurError("Anthropic (script)", "réécriture du script", "réponse vide ou sans plan reconnaissable")
@@ -158,7 +176,11 @@ def reecrire_script(sujet: str, plans_precedents: list[Plan], duree: float = con
 
 
 def corriger_script_pour_duree(
-    sujet: str, plans_precedents: list[Plan], duree_visee: float, duree_mesuree: float
+    sujet: str,
+    plans_precedents: list[Plan],
+    duree_visee: float,
+    duree_mesuree: float,
+    langue: str = config.LANGUE_PAR_DEFAUT,
 ) -> list[Plan]:
     """Réécrit le script en indiquant le nombre de mots actuel et le nombre de mots visé
     (pas seulement "raccourcis"), pour que le nouveau texte vise plus précisément la durée
@@ -182,7 +204,7 @@ def corriger_script_pour_duree(
         f"exactement {nb_plans_ici} plans de {config.MOTS_MIN_PAR_PLAN} à "
         f"{config.MOTS_MAX_PAR_PLAN} mots chacun :\n{ancien}"
     )
-    texte_brut, stop_reason = _appeler_anthropic(sujet, duree_visee, consigne)
+    texte_brut, stop_reason = _appeler_anthropic(sujet, duree_visee, consigne, langue=langue)
     plans = _parser_plans(texte_brut)
     if not plans:
         raise FournisseurError(
@@ -198,6 +220,7 @@ def corriger_script_mots(
     plans_precedents: list[Plan],
     duree_visee: float,
     mots_par_seconde: float = config.MOTS_PAR_SECONDE,
+    langue: str = config.LANGUE_PAR_DEFAUT,
 ) -> list[Plan]:
     """Ajuste le script à partir du nombre de mots de la tentative précédente et de
     l'écart à combler (mots à ajouter ou à retirer), au lieu de repartir de zéro à
@@ -216,7 +239,7 @@ def corriger_script_mots(
         f"{nb_plans_ici} plans de {config.MOTS_MIN_PAR_PLAN} à "
         f"{config.MOTS_MAX_PAR_PLAN} mots chacun :\n{ancien}"
     )
-    texte_brut, stop_reason = _appeler_anthropic(sujet, duree_visee, consigne)
+    texte_brut, stop_reason = _appeler_anthropic(sujet, duree_visee, consigne, langue=langue)
     plans = _parser_plans(texte_brut)
     if not plans:
         raise FournisseurError(

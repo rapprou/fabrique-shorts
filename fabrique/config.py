@@ -28,6 +28,25 @@ SECONDES_PAR_PLAN = 4
 SOUS_TITRE_MARGE_BASSE_PX = int(os.environ.get("SOUS_TITRE_MARGE_BASSE_PX", "350"))
 SOUS_TITRE_OPACITE_BANDEAU = float(os.environ.get("SOUS_TITRE_OPACITE_BANDEAU", "0.45"))
 
+LANGUE_PAR_DEFAUT = "fr"
+LANGUES_DISPONIBLES = ("fr", "es")
+
+# Nom à afficher et consigne de registre (vouvoiement / usted), données au modèle de
+# script pour chaque langue (PLAN Phase 3). Le débit de parole (MOTS_PAR_SECONDE) reste
+# le même pour les deux langues : calibré sur des mesures réelles en français, repris
+# provisoirement pour l'espagnol faute de mesure réelle équivalente — à recalibrer après
+# un premier test réel en espagnol (même principe que la Phase 2, débit réel mesuré).
+LANGUES = {
+    "fr": {
+        "nom": "français",
+        "consigne_registre": "en vouvoiement (« vous »), de façon cohérente sur tout le script",
+    },
+    "es": {
+        "nom": "espagnol d'Espagne (es-ES)",
+        "consigne_registre": "en « usted », de forma coherente en todo el guion",
+    },
+}
+
 
 def tolerance_duree_secondes(duree_visee: float) -> float:
     """± la plus grande valeur entre 5 secondes et 10 % de la durée visée (PLAN Phase 2)."""
