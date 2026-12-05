@@ -31,7 +31,33 @@ class Plan:
     visuel: str = ""
 
 
-def _appeler_anthropic(sujet: str, duree: float, consigne_supplementaire: str = "") -> str:
+class ScriptTronqueError(Exception):
+    """La réponse du modèle est tronquée (stop_reason="max_tokens", un plan sans visuel,
+    ou une dernière phrase inachevée) — ce script n'est jamais affiché pour validation."""
+
+    def __init__(self, plans_partiels: list[Plan]):
+        self.plans_partiels = plans_partiels
+        super().__init__("script tronqué, non affiché")
+
+
+_PONCTUATION_FINALE = ".!?…"
+_PONCTUATION_FERMANTE = "\"')»”"
+
+
+def _est_tronque(plans: list[Plan], stop_reason: str) -> bool:
+    if stop_reason == "max_tokens":
+        return True
+    if not plans:
+        return True
+    if any(not plan.visuel.strip() for plan in plans):
+        return True
+    dernier_texte = plans[-1].texte.strip().rstrip(_PONCTUATION_FERMANTE)
+    if not dernier_texte or dernier_texte[-1] not in _PONCTUATION_FINALE:
+        return True
+    return False
+
+
+def _appeler_anthropic(sujet: str, duree: float, consigne_supplementaire: str = "") -> tuple[str, str]:
     if not config.ANTHROPIC_API_KEY:
         raise FournisseurError("Anthropic (script)", "génération du script", "ANTHROPIC_API_KEY manquante")
 
@@ -39,7 +65,7 @@ def _appeler_anthropic(sujet: str, duree: float, consigne_supplementaire: str = 
     try:
         reponse = client.messages.create(
             model=MODELE,
-            max_tokens=600,
+            max_tokens=config.max_tokens_script(duree),
             system=PROMPT_SYSTEME.format(
                 duree=duree,
                 budget_mots=config.budget_mots(duree),
@@ -61,7 +87,7 @@ def _appeler_anthropic(sujet: str, duree: float, consigne_supplementaire: str = 
             "génération du script",
             f"aucun bloc texte dans la réponse (stop_reason={reponse.stop_reason})",
         )
-    return "".join(blocs_texte)
+    return "".join(blocs_texte), reponse.stop_reason
 
 
 def _parser_plans(texte_brut: str) -> list[Plan]:
@@ -107,20 +133,24 @@ def _parser_plans(texte_brut: str) -> list[Plan]:
 def generer_script(sujet: str, duree: float = config.DUREE_VISEE_SECONDES) -> list[Plan]:
     if not sujet or not sujet.strip():
         raise ValueError("Le sujet ne peut pas être vide.")
-    texte_brut = _appeler_anthropic(sujet, duree)
+    texte_brut, stop_reason = _appeler_anthropic(sujet, duree)
     plans = _parser_plans(texte_brut)
     if not plans:
         raise FournisseurError("Anthropic (script)", "génération du script", "réponse vide ou sans plan reconnaissable")
+    if _est_tronque(plans, stop_reason):
+        raise ScriptTronqueError(plans)
     return plans
 
 
 def reecrire_script(sujet: str, plans_precedents: list[Plan], duree: float = config.DUREE_VISEE_SECONDES) -> list[Plan]:
     ancien = "\n".join(f"PLAN {p.numero}: {p.texte}" for p in plans_precedents)
     consigne = f"Le script précédent ne convenait pas, réécris-le entièrement :\n{ancien}"
-    texte_brut = _appeler_anthropic(sujet, duree, consigne)
+    texte_brut, stop_reason = _appeler_anthropic(sujet, duree, consigne)
     plans = _parser_plans(texte_brut)
     if not plans:
         raise FournisseurError("Anthropic (script)", "réécriture du script", "réponse vide ou sans plan reconnaissable")
+    if _est_tronque(plans, stop_reason):
+        raise ScriptTronqueError(plans)
     return plans
 
 
@@ -140,12 +170,14 @@ def corriger_script_pour_duree(
         f"au total pour le texte des lignes PLAN, répartis sur au maximum {config.nb_plans_max(duree_visee)} "
         f"plans :\n{ancien}"
     )
-    texte_brut = _appeler_anthropic(sujet, duree_visee, consigne)
+    texte_brut, stop_reason = _appeler_anthropic(sujet, duree_visee, consigne)
     plans = _parser_plans(texte_brut)
     if not plans:
         raise FournisseurError(
             "Anthropic (script)", "correction du script pour la durée", "réponse vide ou sans plan reconnaissable"
         )
+    if _est_tronque(plans, stop_reason):
+        raise ScriptTronqueError(plans)
     return plans
 
 

@@ -3,9 +3,12 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from fabrique import config
 from fabrique.logs import FournisseurError
 from fabrique.script import (
     Plan,
+    ScriptTronqueError,
+    _est_tronque,
     _parser_plans,
     afficher_script,
     charger_script,
@@ -19,6 +22,14 @@ from fabrique.script import (
 TEXTE_EXEMPLE = """PLAN 1: Les abeilles parlent un langage secret.
 PLAN 2: Elles dansent pour indiquer où trouver des fleurs.
 PLAN 3: Ce langage a été décrypté par les scientifiques."""
+
+# Réponse complète (visuels + ponctuation finale) : ne doit jamais être considérée tronquée.
+TEXTE_COMPLET = """PLAN 1: Les abeilles parlent un langage secret.
+VISUEL 1: Une ruche stylisée et des icônes de communication sur un bureau.
+PLAN 2: Elles dansent pour indiquer où trouver des fleurs.
+VISUEL 2: Un écran affichant une carte avec des points de repère.
+PLAN 3: Ce langage a été décrypté par les scientifiques.
+VISUEL 3: Un graphique en barres et une loupe stylisée."""
 
 
 def _bloc_thinking(texte: str = "réflexion interne non destinée à l'utilisateur") -> SimpleNamespace:
@@ -69,7 +80,7 @@ def test_generer_script_sujet_vide_leve_erreur():
 @patch("fabrique.script.config.ANTHROPIC_API_KEY", "fausse-cle")
 @patch("fabrique.script.Anthropic")
 def test_generer_script_appelle_anthropic_et_retourne_des_plans(anthropic_cls):
-    anthropic_cls.return_value.messages.create.return_value = _fausse_reponse(_bloc_text(TEXTE_EXEMPLE))
+    anthropic_cls.return_value.messages.create.return_value = _fausse_reponse(_bloc_text(TEXTE_COMPLET))
 
     plans = generer_script("les abeilles")
 
@@ -95,7 +106,10 @@ def test_appel_qui_echoue_leve_fournisseur_error_sans_stack_trace_brute(anthropi
 @patch("fabrique.script.config.ANTHROPIC_API_KEY", "fausse-cle")
 @patch("fabrique.script.Anthropic")
 def test_reecrire_script_redemande_un_script(anthropic_cls):
-    autre_texte = "PLAN 1: Nouvelle version.\nPLAN 2: Encore meilleure."
+    autre_texte = (
+        "PLAN 1: Nouvelle version.\nVISUEL 1: Un rectangle bleu.\n"
+        "PLAN 2: Encore meilleure.\nVISUEL 2: Un pictogramme vert."
+    )
     anthropic_cls.return_value.messages.create.return_value = _fausse_reponse(_bloc_text(autre_texte))
 
     plans_precedents = [Plan(numero=1, texte="ancien texte")]
@@ -109,7 +123,7 @@ def test_reecrire_script_redemande_un_script(anthropic_cls):
 @patch("fabrique.script.Anthropic")
 def test_reponse_avec_bloc_thinking_puis_texte_extrait_le_texte(anthropic_cls):
     anthropic_cls.return_value.messages.create.return_value = _fausse_reponse(
-        _bloc_thinking(), _bloc_text(TEXTE_EXEMPLE)
+        _bloc_thinking(), _bloc_text(TEXTE_COMPLET)
     )
 
     plans = generer_script("les abeilles")
@@ -134,7 +148,7 @@ def test_reponse_sans_bloc_texte_leve_fournisseur_error_avec_stop_reason(anthrop
 @patch("fabrique.script.config.ANTHROPIC_API_KEY", "fausse-cle")
 @patch("fabrique.script.Anthropic")
 def test_appel_anthropic_desactive_la_reflexion(anthropic_cls):
-    anthropic_cls.return_value.messages.create.return_value = _fausse_reponse(_bloc_text(TEXTE_EXEMPLE))
+    anthropic_cls.return_value.messages.create.return_value = _fausse_reponse(_bloc_text(TEXTE_COMPLET))
 
     generer_script("les abeilles")
 
@@ -145,7 +159,7 @@ def test_appel_anthropic_desactive_la_reflexion(anthropic_cls):
 @patch("fabrique.script.config.ANTHROPIC_API_KEY", "fausse-cle")
 @patch("fabrique.script.Anthropic")
 def test_generer_script_transmet_la_duree_visee_au_prompt(anthropic_cls):
-    anthropic_cls.return_value.messages.create.return_value = _fausse_reponse(_bloc_text(TEXTE_EXEMPLE))
+    anthropic_cls.return_value.messages.create.return_value = _fausse_reponse(_bloc_text(TEXTE_COMPLET))
 
     generer_script("les abeilles", duree=45)
 
@@ -156,7 +170,7 @@ def test_generer_script_transmet_la_duree_visee_au_prompt(anthropic_cls):
 @patch("fabrique.script.config.ANTHROPIC_API_KEY", "fausse-cle")
 @patch("fabrique.script.Anthropic")
 def test_generer_script_transmet_un_budget_de_mots_et_un_plafond_de_plans(anthropic_cls):
-    anthropic_cls.return_value.messages.create.return_value = _fausse_reponse(_bloc_text(TEXTE_EXEMPLE))
+    anthropic_cls.return_value.messages.create.return_value = _fausse_reponse(_bloc_text(TEXTE_COMPLET))
 
     generer_script("les abeilles", duree=15)
 
@@ -165,6 +179,70 @@ def test_generer_script_transmet_un_budget_de_mots_et_un_plafond_de_plans(anthro
     # 15s x 3.0 mots/s = 45 mots ; 15 // 4 = 3 plans.
     assert "45" in systeme
     assert "3" in systeme
+
+
+@patch("fabrique.script.config.ANTHROPIC_API_KEY", "fausse-cle")
+@patch("fabrique.script.Anthropic")
+def test_generer_script_utilise_max_tokens_calcule_selon_la_duree(anthropic_cls):
+    anthropic_cls.return_value.messages.create.return_value = _fausse_reponse(_bloc_text(TEXTE_COMPLET))
+
+    generer_script("les abeilles", duree=60)
+
+    _, kwargs = anthropic_cls.return_value.messages.create.call_args
+    assert kwargs["max_tokens"] == config.max_tokens_script(60)
+    assert kwargs["max_tokens"] > 600  # le plafond fixe qui tronquait les scripts de 60s
+
+
+# --- détection de script tronqué (jamais affiché pour validation) -----------------
+
+
+def test_est_tronque_si_stop_reason_max_tokens():
+    plans = [Plan(numero=1, texte="Phrase complète.", visuel="Un bloc bleu.")]
+    assert _est_tronque(plans, stop_reason="max_tokens") is True
+
+
+def test_est_tronque_si_un_plan_na_pas_de_visuel():
+    plans = [
+        Plan(numero=1, texte="Phrase complète.", visuel="Un bloc bleu."),
+        Plan(numero=2, texte="Autre phrase.", visuel=""),
+    ]
+    assert _est_tronque(plans, stop_reason="end_turn") is True
+
+
+def test_est_tronque_si_la_derniere_phrase_est_inachevee():
+    plans = [Plan(numero=1, texte="Une phrase qui s'arrête en pleine", visuel="Un bloc bleu.")]
+    assert _est_tronque(plans, stop_reason="end_turn") is True
+
+
+def test_nest_pas_tronque_si_complet_et_ponctue():
+    plans = [Plan(numero=1, texte="Une phrase complète.", visuel="Un bloc bleu.")]
+    assert _est_tronque(plans, stop_reason="end_turn") is False
+
+
+@patch("fabrique.script.config.ANTHROPIC_API_KEY", "fausse-cle")
+@patch("fabrique.script.Anthropic")
+def test_generer_script_leve_script_tronque_error_sur_max_tokens(anthropic_cls):
+    texte_tronque = "PLAN 1: Un bloc de couleur verte qui\nVISUEL 1:"
+    anthropic_cls.return_value.messages.create.return_value = _fausse_reponse(
+        _bloc_text(texte_tronque), stop_reason="max_tokens"
+    )
+
+    with pytest.raises(ScriptTronqueError):
+        generer_script("les abeilles")
+
+
+@patch("fabrique.script.config.ANTHROPIC_API_KEY", "fausse-cle")
+@patch("fabrique.script.Anthropic")
+def test_generer_script_leve_script_tronque_error_sur_visuel_manquant(anthropic_cls):
+    texte_sans_visuel_sur_le_dernier_plan = (
+        "PLAN 1: Première tâche.\nVISUEL 1: Un bloc bleu.\nPLAN 2: Deuxième tâche sans visuel."
+    )
+    anthropic_cls.return_value.messages.create.return_value = _fausse_reponse(
+        _bloc_text(texte_sans_visuel_sur_le_dernier_plan), stop_reason="end_turn"
+    )
+
+    with pytest.raises(ScriptTronqueError):
+        generer_script("les abeilles")
 
 
 def test_estimer_duree_secondes_a_partir_du_nombre_de_mots():
@@ -202,7 +280,7 @@ def test_estimer_duree_secondes_ignore_le_texte_du_visuel():
 @patch("fabrique.script.config.ANTHROPIC_API_KEY", "fausse-cle")
 @patch("fabrique.script.Anthropic")
 def test_corriger_script_pour_duree_indique_l_ecart_mesure(anthropic_cls):
-    autre_texte = "PLAN 1: Version plus courte."
+    autre_texte = "PLAN 1: Version plus courte.\nVISUEL 1: Un bloc orange."
     anthropic_cls.return_value.messages.create.return_value = _fausse_reponse(_bloc_text(autre_texte))
 
     plans_precedents = [Plan(numero=1, texte="ancien texte trop long")]
