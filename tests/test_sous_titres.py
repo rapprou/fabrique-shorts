@@ -118,3 +118,38 @@ def test_aucune_ligne_nest_rognee_quel_que_soit_le_nombre_de_lignes(nb_lignes):
         f"du contenu touche le bord bas du clip pour {nb_lignes} ligne(s) : "
         "la dernière ligne est probablement rognée"
     )
+
+
+# PLAN Phase 3 : sous-titres en espagnol, avec accents, ñ et ponctuation inversée (¿ ¡).
+TEXTE_ESPAGNOL_AVEC_PONCTUATION = (
+    "¿Sabía usted que la pequeña empresa puede automatizar mañana estas tareas? "
+    "¡Ahorre tiempo y dinero sin complicaciones añadidas!"
+)
+
+
+def test_decouper_lignes_preserve_les_caracteres_espagnols():
+    resultat = _decouper_lignes(TEXTE_ESPAGNOL_AVEC_PONCTUATION, largeur_max_px=900)
+    mots_reconstruits = " ".join(resultat.split())
+    assert mots_reconstruits.split() == TEXTE_ESPAGNOL_AVEC_PONCTUATION.split()
+    assert "¿" in resultat and "¡" in resultat and "ñ" in resultat
+
+
+def test_sous_titre_espagnol_avec_accents_et_ponctuation_inversee_se_rend_sans_erreur():
+    largeur_decoupage = LARGEUR_SOUS_TITRE_PX - 2 * STROKE_WIDTH_SOUS_TITRE
+    texte_decoupe = _decouper_lignes(TEXTE_ESPAGNOL_AVEC_PONCTUATION, largeur_decoupage)
+    hauteur = _hauteur_reelle_texte(texte_decoupe)
+
+    clip = TextClip(
+        font=POLICE,
+        text=texte_decoupe,
+        font_size=TAILLE_POLICE_SOUS_TITRE,
+        color="white",
+        stroke_color="black",
+        stroke_width=STROKE_WIDTH_SOUS_TITRE,
+        size=(LARGEUR_SOUS_TITRE_PX, hauteur),
+        method="caption",
+        text_align="center",
+        vertical_align="top",
+    )
+    masque = clip.mask.get_frame(0)
+    assert np.any(masque > 0.1), "le sous-titre espagnol ne produit aucun pixel visible (glyphes manquants ?)"
