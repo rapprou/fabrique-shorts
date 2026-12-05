@@ -62,7 +62,7 @@ Production réelle : sujet « 3 tâches à automatiser dans une petite entrepris
 - 8 images validées une par une (point d'arrêt humain respecté, P1 invariant) ✓. Aucune image signalée par le filtre de sécurité fal.ai sur cette production.
 - Sous-titres présents sur l'ensemble des plans.
 - Défaut constaté, sans impact sur les critères P2 : certaines images contiennent des chiffres parasites ou des éléments hors sujet malgré le gabarit positif — noté dans `docs/PLAN.md` (« Observations non planifiées »), à qualifier via `/investigue`.
-- Défaut constaté, rattaché à la Phase 7 déjà planifiée : sous-titres dépassant 2 lignes sur les plans au texte long — confirme P7-C3/C4/C5, noté dans `docs/PLAN.md`.
+- Défaut constaté, rattaché à la Phase 4 déjà planifiée (mise en page image/sous-titre) : sous-titres dépassant 2 lignes sur les plans au texte long — confirme P4-C2/C3/C4, noté dans `docs/PLAN.md`.
 
 Ce test réel n'a pas été rejoué par cette vérification (aucun appel API payant effectué) ; il sert de preuve d'exécution en conditions réelles en complément de la suite mockée.
 
