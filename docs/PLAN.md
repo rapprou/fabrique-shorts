@@ -10,7 +10,8 @@ Décisions durables qui s'appliquent à toutes les phases :
 - **Fournisseurs configurables** : dès son intégration, chaque fournisseur est sélectionné par un réglage de configuration — même quand une seule option existe au départ — afin de pouvoir en changer sans toucher au reste du parcours.
 - **Dossier de travail** : un dossier par vidéo, nommé d'après la date et le sujet, contenant script, voix, images, musique retenue et vidéo finale. Structure fixe dès la phase 1, réutilisée par la logique de reprise en phase 4.
 - **Format vidéo** : vertical 9:16, sous-titres incrustés obligatoires sur toute la durée — invariant dès la première vidéo produite, jamais une option.
-- **Point d'arrêt unique** : le script est le seul moment d'interruption (valider / réécrire / abandonner) ; aucune génération de voix ou d'image n'a lieu avant validation.
+- **Point d'arrêt unique pour le script** : le script est le seul moment d'interruption sur le texte (valider / réécrire / abandonner) ; aucune génération de voix ou d'image n'a lieu avant validation.
+- **Sécurité des images** : le modèle d'images ne reçoit jamais la narration d'un plan, seulement une description visuelle dédiée — formes géométriques simples, pictogrammes abstraits et blocs de couleur, jamais un mot, un visage ou un avatar à faire figurer — produite par le modèle de script et validée en même temps que le texte. Les consignes (script comme image) sont toujours formulées en positif : ce qui est indésirable n'est jamais nommé, même pour l'exclure. Le filtre de sécurité du fournisseur est toujours forcé, jamais laissé à une valeur par défaut implicite, et une image signalée n'est jamais utilisée. Chaque image est ensuite montrée et doit être explicitement acceptée avant l'assemblage — second point d'arrêt, distinct de celui du script. Une image refusée est régénérée (même filtre, même validation), au plus 2 fois pour ce plan, avant d'abandonner toute la production.
 - **Séquencement** : les phases s'enchaînent strictement, chacune bloquée par la précédente — aucun travail en parallèle entre phases.
 
 ---
@@ -21,7 +22,7 @@ Décisions durables qui s'appliquent à toutes les phases :
 
 ### Ce qu'on livre
 
-Depuis un sujet donné en argument, l'outil génère un script découpé en plans, l'affiche pour validation (valider / réécrire / abandonner), puis — une fois validé — produit pour chaque plan une image et une voix off avec la voix par défaut, incruste les sous-titres, ajoute une musique de fond si un morceau est disponible dans le dossier prévu, assemble le tout en vidéo verticale 9:16, et affiche le chemin du fichier produit. Aucun réglage n'est proposé à ce stade : durée fixée à 30 secondes, voix unique, langue française.
+Depuis un sujet donné en argument, l'outil génère un script découpé en plans — pour chacun, un texte à dire et une description visuelle dédiée, composée de formes et pictogrammes abstraits — l'affiche pour validation (valider / réécrire / abandonner), puis — une fois validé — produit pour chaque plan une image (à partir de la description visuelle, jamais de la narration) et une voix off avec la voix par défaut. Chaque image est montrée et doit être explicitement acceptée avant de poursuivre ; une image refusée est régénérée (au plus 2 fois pour ce plan) avant que la production ne s'arrête. L'outil incruste ensuite les sous-titres, ajoute une musique de fond si un morceau est disponible dans le dossier prévu, assemble le tout en vidéo verticale 9:16, et affiche le chemin du fichier produit. Aucun réglage n'est proposé à ce stade : durée fixée à 30 secondes, voix unique, langue française.
 
 ### Critères d'acceptation
 
@@ -40,6 +41,11 @@ Depuis un sujet donné en argument, l'outil génère un script découpé en plan
 ### Invariants
 
 - Aucune génération de voix ni d'image n'a lieu avant validation explicite du script.
+- Le prompt envoyé au fournisseur d'images ne contient jamais la narration d'un plan telle quelle : il utilise uniquement la description visuelle dédiée (formes géométriques simples, pictogrammes abstraits, blocs de couleur représentant écrans et documents).
+- Les consignes de description visuelle et le gabarit d'image sont formulées uniquement en positif : aucune ne demande un mot, un libellé, un texte lisible, un visage ou un avatar — même pour les exclure.
+- Une image signalée par le filtre de sécurité du fournisseur n'est jamais utilisée ni écrite sur disque ; le filtre est toujours forcé explicitement, jamais laissé à une valeur par défaut implicite.
+- Aucune vidéo n'est assemblée sans qu'une réponse explicite d'acceptation ait été donnée pour chacune des images ; toute réponse autre qu'une acceptation explicite vaut refus.
+- Une image refusée est régénérée (même filtre de sécurité, même validation) au plus 2 fois pour ce plan avant que la production entière ne s'arrête.
 
 ## Bloquée par
 
@@ -47,20 +53,35 @@ Depuis un sujet donné en argument, l'outil génère un script découpé en plan
 
 ---
 
-## Phase 2 : Réglages de voix et de durée
+## Phase 2 : Réglages de voix et durée fidèle
 
 **User stories** : 5, 6, 7
 
+> Révision : la Phase 1 en production a donné une vidéo de 37,7 s pour une cible de 30 s (+25,6 %), au-delà de la tolérance ±20 % initialement prévue au PRD (tolérance désormais alignée, voir `docs/PRD.md`). Cette phase remplace cette tolérance en pourcentage par une tolérance absolue resserrée, et ajoute un mécanisme de correction automatique plutôt que de se contenter d'exposer la durée comme un simple réglage.
+
 ### Ce qu'on livre
 
-Au lancement, l'utilisateur peut consulter la liste des voix disponibles, en choisir une différente de la voix par défaut, et régler la durée visée de la vidéo (entre 15 et 60 secondes). Sans ces réglages, le comportement reste celui de la phase 1.
+Au lancement, l'utilisateur peut consulter la liste des voix disponibles, en choisir une différente de la voix par défaut, et régler la durée visée de la vidéo (entre 15 et 60 secondes). Une estimation de la durée est calculée à partir du texte du script et affichée à côté de celui-ci, avant toute validation — pour limiter le nombre de voix à régénérer inutilement. Le script passe systématiquement par le point d'arrêt de validation (valider / réécrire / abandonner), y compris lorsqu'il a été régénéré automatiquement pour corriger la durée : cet invariant ne connaît aucune exception.
+
+Une fois le script validé, la voix est générée et sa durée réelle mesurée. Tant que cette durée n'est pas dans la tolérance (± la plus grande valeur entre 5 secondes et 10 % de la durée visée), aucune image n'est générée. Si la durée mesurée après ce premier essai validé est hors tolérance, le script est régénéré une seule fois avec une consigne corrective, puis repasse par le même point d'arrêt de validation avant que sa voix ne soit à son tour générée et mesurée — soit, au total, un essai initial et une correction. Si la durée reste hors tolérance après cette correction, la production s'arrête avec un message clair : aucune image, aucune vidéo trompeuse n'est produite.
 
 ### Critères d'acceptation
 
 - [ ] **P2-C1** : l'utilisateur demande la liste des voix disponibles, il voit une liste courte et lisible de voix.
 - [ ] **P2-C2** : l'utilisateur lance une production avec une voix différente de la voix par défaut, la vidéo produite porte audiblement cette voix.
-- [ ] **P2-C3** : l'utilisateur lance une production avec une durée demandée de 60 secondes, la vidéo produite dure entre 48 et 72 secondes.
-- [ ] **P2-C4** : l'utilisateur lance une production sans préciser de durée ni de voix, le résultat reste celui de la phase 1 (30 secondes, voix par défaut).
+- [ ] **P2-C3** : l'utilisateur lance une production avec une durée demandée de 60 secondes, la vidéo produite dure entre 54 et 66 secondes.
+- [ ] **P2-C4** : l'utilisateur lance une production avec une durée demandée de 15 secondes, la vidéo produite dure entre 10 et 20 secondes.
+- [ ] **P2-C5** : l'utilisateur lance une production sans préciser de durée ni de voix, la vidéo produite dure entre 25 et 35 secondes (30 secondes par défaut, même tolérance resserrée).
+- [ ] **P2-C6** : l'utilisateur voit, affichée à côté du script proposé et avant toute validation, une estimation de la durée de la voix off déduite du texte.
+- [ ] **P2-C7** : si la durée mesurée après l'essai initial est hors tolérance, l'utilisateur voit le script corrigé être de nouveau soumis à validation (valider / réécrire / abandonner) avant toute nouvelle génération de voix — aucune image n'a été générée entre-temps.
+- [ ] **P2-C8** : si la durée reste hors tolérance après l'essai de correction, l'utilisateur voit un message d'erreur clair, aucune image ni vidéo n'est produite.
+- [ ] **P2-C9** : pour une vidéo de 60 secondes (le cas le plus long), le coût total estimé des fournisseurs reste inférieur ou égal à 0,20 €, affiché par les tests de vérification de cette phase.
+
+### Invariants
+
+- Le script — initial ou corrigé pour la durée — passe toujours par le point d'arrêt de validation avant toute génération de voix.
+- Aucune image n'est générée tant que la durée de la voix n'est pas dans la tolérance.
+- La vidéo produite n'est jamais livrée avec une durée hors tolérance sans que l'utilisateur en soit informé.
 
 ## Bloquée par
 
@@ -159,9 +180,11 @@ Le fournisseur de script, de voix ou d'images peut être changé par un réglage
 
 **User stories** : aucune dans `docs/PRD.md` actuel — retenu suite au retour de recette sur la lisibilité des sous-titres (Phase 1).
 
+> Confirmation (test réel du 2026-12-05, Phase 2, 60 s) : la vidéo produite a montré des sous-titres dépassant 2 lignes à l'écran pour les plans au texte long. Confirme la nécessité du découpage en segments de cette phase (P7-C3 à P7-C5) ; pas de régression bloquante sur les critères déjà livrés.
+
 ### Ce qu'on livre
 
-La position verticale du bandeau de sous-titres devient un réglage par vidéo (et non plus seulement une valeur par défaut globale), modifiable au lancement. Les phrases longues d'un plan sont découpées en plusieurs sous-titres successifs d'au plus 2 lignes chacun, qui s'enchaînent dans le temps pendant la durée du plan, au lieu d'un seul bloc de texte affiché en continu du début à la fin du plan.
+La position verticale du bandeau de sous-titres devient un réglage par vidéo (et non plus seulement une valeur par défaut globale), modifiable au lancement. Les phrases longues d'un plan sont découpées en plusieurs sous-titres successifs d'au plus 2 lignes chacun, qui s'enchaînent dans le temps pendant la durée du plan, au lieu d'un seul bloc de texte affiché en continu du début à la fin du plan. Le style du sous-titre (police, taille de texte, couleur, apparence du bandeau) est regroupé en styles réutilisables, choisis par l'utilisateur à chaque vidéo plutôt que fixés en dur.
 
 ### Critères d'acceptation
 
@@ -170,6 +193,8 @@ La position verticale du bandeau de sous-titres devient un réglage par vidéo (
 - [ ] **P7-C3** : pour un plan dont le texte dépasse 2 lignes, la vidéo produite affiche plusieurs sous-titres successifs d'au plus 2 lignes chacun, au lieu d'un seul bloc.
 - [ ] **P7-C4** : pour un plan dont le texte tient en 2 lignes ou moins, un seul sous-titre s'affiche sur toute la durée du plan, comme avant.
 - [ ] **P7-C5** : sur la durée d'un plan découpé en plusieurs sous-titres, l'ensemble du texte du plan reste lisible en totalité au fil du temps (aucune portion n'est sautée ni répétée).
+- [ ] **P7-C6** : l'utilisateur consulte la liste des styles de sous-titres disponibles, il voit une liste courte et lisible de styles nommés.
+- [ ] **P7-C7** : l'utilisateur choisit un style différent du style par défaut, la vidéo produite porte visiblement la police, la taille, la couleur et l'apparence de bandeau de ce style.
 
 ### Invariants
 
@@ -178,3 +203,11 @@ La position verticale du bandeau de sous-titres devient un réglage par vidéo (
 ## Bloquée par
 
 - Phase 6.
+
+---
+
+## Observations non planifiées
+
+> Constatées en recette réelle, pas encore rattachées à une phase ni un critère — à qualifier via `/investigue` avant d'être planifiées.
+
+- **Images avec chiffres parasites ou hors sujet** (test réel du 2026-12-05, Phase 2, 60 s) : malgré le gabarit positif (formes, pictogrammes, blocs de couleur — aucune demande de texte), plusieurs images produites contiennent des suites de chiffres qui ne correspondent à rien dans le plan (ex. nombres isolés dans un pictogramme de document ou de graphique). Ne viole pas l'invariant « aucune description ne doit demander un mot, un libellé ou un avatar » (le gabarit n'en demande toujours aucun) mais le modèle d'image en fait parfois apparaître spontanément. Aucune image signalée par le filtre de sécurité fal.ai sur ce test ; défaut de pertinence visuelle, pas de sécurité.

@@ -5,7 +5,13 @@ import pytest
 
 from fabrique.logs import FournisseurError
 from fabrique.script import Plan
-from fabrique.voice import duree_audio, generer_voix, generer_voix_pour_plans
+from fabrique.voice import (
+    VOIX_PAR_DEFAUT,
+    duree_audio,
+    generer_voix,
+    generer_voix_pour_plans,
+    lister_voix,
+)
 
 
 def _fausse_reponse_http(audio_base64: str, status_ok: bool = True) -> MagicMock:
@@ -59,3 +65,45 @@ def test_generer_voix_pour_plans_cree_un_fichier_par_plan(requests_post, tmp_pat
 
     assert len(chemins) == 2
     assert all(chemin.exists() for chemin in chemins.values())
+
+
+def test_lister_voix_retourne_une_liste_courte_et_non_vide():
+    voix = lister_voix()
+    assert 1 <= len(voix) <= 10
+    noms = [v.nom for v in voix]
+    assert VOIX_PAR_DEFAUT in noms
+    assert all(v.genre in ("femme", "homme") for v in voix)
+
+
+@patch("fabrique.voice.config.GOOGLE_TTS_API_KEY", "fausse-cle")
+@patch("fabrique.voice.requests.post")
+def test_generer_voix_utilise_la_voix_demandee(requests_post, tmp_path):
+    requests_post.return_value = _fausse_reponse_http(base64.b64encode(b"audio").decode())
+
+    generer_voix("Bonjour", tmp_path / "v.mp3", voix="fr-FR-Standard-B")
+
+    _, kwargs = requests_post.call_args
+    assert kwargs["json"]["voice"]["name"] == "fr-FR-Standard-B"
+
+
+@patch("fabrique.voice.config.GOOGLE_TTS_API_KEY", "fausse-cle")
+@patch("fabrique.voice.requests.post")
+def test_generer_voix_sans_argument_utilise_la_voix_par_defaut(requests_post, tmp_path):
+    requests_post.return_value = _fausse_reponse_http(base64.b64encode(b"audio").decode())
+
+    generer_voix("Bonjour", tmp_path / "v.mp3")
+
+    _, kwargs = requests_post.call_args
+    assert kwargs["json"]["voice"]["name"] == VOIX_PAR_DEFAUT
+
+
+@patch("fabrique.voice.config.GOOGLE_TTS_API_KEY", "fausse-cle")
+@patch("fabrique.voice.requests.post")
+def test_generer_voix_pour_plans_propage_la_voix_demandee(requests_post, tmp_path):
+    requests_post.return_value = _fausse_reponse_http(base64.b64encode(b"audio").decode())
+    plans = [Plan(numero=1, texte="Un")]
+
+    generer_voix_pour_plans(plans, tmp_path, voix="fr-FR-Standard-C")
+
+    _, kwargs = requests_post.call_args
+    assert kwargs["json"]["voice"]["name"] == "fr-FR-Standard-C"

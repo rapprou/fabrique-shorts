@@ -1,3 +1,5 @@
+import shutil
+import subprocess
 from pathlib import Path
 
 import requests
@@ -8,6 +10,19 @@ from fabrique.script import Plan
 
 API_URL = "https://fal.run/fal-ai/flux/schnell"
 
+# Gabarit imposé par le code, formulation uniquement positive (ne jamais nommer ce qui
+# est indésirable — un gabarit négatif attire paradoxalement le modèle vers ce qu'il évoque,
+# et le fait même d'évoquer "texte" ou "visage" augmente le risque d'en obtenir).
+# Le thème du plan vient du champ "visuel" du script, déjà composé de formes et pictogrammes
+# abstraits — jamais le texte parlé (narration), jamais un mot ou un visage à faire figurer.
+GABARIT_PROMPT_IMAGE = (
+    "Illustration professionnelle de type infographie d'entreprise. "
+    "Composition de formes géométriques simples, de pictogrammes abstraits et de blocs de "
+    "couleur unis évoquant des écrans et des documents, avec quelques objets de bureau. "
+    "Style sobre, moderne et épuré. Sujet : {sujet}"
+)
+MAX_REGENERATIONS_IMAGE = 2
+
 
 def _appeler_fal(prompt: str) -> bytes:
     if not config.FAL_KEY:
@@ -17,22 +32,35 @@ def _appeler_fal(prompt: str) -> bytes:
         "prompt": prompt,
         "image_size": {"width": config.IMAGE_WIDTH, "height": config.IMAGE_HEIGHT},
         "num_images": 1,
+        # Forcé explicitement, jamais laissé à une valeur par défaut implicite.
+        "enable_safety_checker": True,
     }
     headers = {"Authorization": f"Key {config.FAL_KEY}"}
     try:
         reponse = requests.post(API_URL, json=payload, headers=headers, timeout=60)
         reponse.raise_for_status()
-        url_image = reponse.json()["images"][0]["url"]
+        donnees = reponse.json()
+
+        if any(donnees.get("has_nsfw_concepts", [])):
+            raise FournisseurError(
+                "fal.ai (images)",
+                "génération d'image",
+                "image signalée par le filtre de sécurité fal.ai, jamais utilisée",
+            )
+
+        url_image = donnees["images"][0]["url"]
         image_reponse = requests.get(url_image, timeout=60)
         image_reponse.raise_for_status()
+    except FournisseurError:
+        raise
     except Exception as exc:
         raise FournisseurError("fal.ai (images)", "génération d'image", str(exc)) from exc
 
     return image_reponse.content
 
 
-def generer_image(plan_texte: str, chemin_sortie: Path) -> Path:
-    prompt = f"Image verticale, style cohérent, illustrant : {plan_texte}"
+def generer_image(sujet_visuel: str, chemin_sortie: Path) -> Path:
+    prompt = GABARIT_PROMPT_IMAGE.format(sujet=sujet_visuel)
     chemin_sortie.write_bytes(_appeler_fal(prompt))
     return chemin_sortie
 
@@ -41,6 +69,40 @@ def generer_images_pour_plans(plans: list[Plan], dossier: Path) -> dict[int, Pat
     chemins: dict[int, Path] = {}
     for plan in plans:
         chemin = dossier / f"image_plan_{plan.numero}.png"
-        generer_image(plan.texte, chemin)
+        generer_image(plan.visuel, chemin)
         chemins[plan.numero] = chemin
     return chemins
+
+
+def _montrer_et_demander(numero: int, chemin: Path, ouverture_disponible: bool) -> bool:
+    print(f"\nImage du plan {numero} : {chemin}")
+    if ouverture_disponible:
+        subprocess.run(["open", str(chemin)], check=False)
+    else:
+        print("(ouverture automatique indisponible — ouvre le fichier manuellement)")
+    reponse = input(f'Taper "accepter" pour valider l\'image du plan {numero}, autre chose pour refuser : ')
+    return reponse.strip().lower() == "accepter"
+
+
+def valider_et_regenerer_images(plans: list[Plan], chemins_images: dict[int, Path]) -> bool:
+    """Montre chaque image et exige une réponse "accepter" explicite (toute autre réponse,
+    y compris vide, vaut refus). Une image refusée est régénérée — même filtre de sécurité,
+    même validation — au plus MAX_REGENERATIONS_IMAGE fois pour ce plan avant d'abandonner
+    toute la production."""
+    plans_par_numero = {plan.numero: plan for plan in plans}
+    ouverture_disponible = shutil.which("open") is not None
+
+    for numero in sorted(chemins_images):
+        essais = 0
+        while not _montrer_et_demander(numero, chemins_images[numero], ouverture_disponible):
+            if essais >= MAX_REGENERATIONS_IMAGE:
+                print(
+                    f"\nImage du plan {numero} refusée après {essais} régénération(s). "
+                    "Production arrêtée."
+                )
+                return False
+            essais += 1
+            print(f"Image du plan {numero} refusée — nouvelle génération ({essais}/{MAX_REGENERATIONS_IMAGE})...")
+            generer_image(plans_par_numero[numero].visuel, chemins_images[numero])
+
+    return True

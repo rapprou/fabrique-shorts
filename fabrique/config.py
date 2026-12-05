@@ -17,6 +17,70 @@ VIDEO_HEIGHT = 1920
 IMAGE_WIDTH = 576
 IMAGE_HEIGHT = 1024
 DUREE_VISEE_SECONDES = 30
+DUREE_MIN_SECONDES = 15
+DUREE_MAX_SECONDES = 60
+# Calibré sur deux productions réelles (voix fr-FR-Standard-A et -B) : 194 mots pour
+# 64,752 s de voix mesurée, soit ~2,995 mots/s — remplace l'ancienne estimation de 2,5
+# mots/s qui sous-estimait systématiquement le débit réel de la voix off.
+MOTS_PAR_SECONDE = 3.0
+SECONDES_PAR_PLAN = 4
 
 SOUS_TITRE_MARGE_BASSE_PX = int(os.environ.get("SOUS_TITRE_MARGE_BASSE_PX", "350"))
 SOUS_TITRE_OPACITE_BANDEAU = float(os.environ.get("SOUS_TITRE_OPACITE_BANDEAU", "0.45"))
+
+
+def tolerance_duree_secondes(duree_visee: float) -> float:
+    """± la plus grande valeur entre 5 secondes et 10 % de la durée visée (PLAN Phase 2)."""
+    return max(5.0, duree_visee * 0.10)
+
+
+def budget_mots(duree_visee: float) -> int:
+    """Budget de mots total pour le texte des plans, donné au modèle dès le premier essai."""
+    return round(duree_visee * MOTS_PAR_SECONDE)
+
+
+def nb_plans_max(duree_visee: float) -> int:
+    """Plafond large de plans, utilisé pour dimensionner max_tokens (marge de sécurité) —
+    pas la cible envoyée au modèle, voir nb_plans_cible ci-dessous."""
+    return max(1, int(duree_visee // SECONDES_PAR_PLAN))
+
+
+# Un plan précis (pas seulement un plafond) évite que le modèle ne reste sur son nombre
+# de plans habituel (ex. 5) quelle que soit la durée demandée — observé en réel à 60s
+# (5 plans, scripts trop courts malgré plusieurs tentatives de correction).
+MOTS_MIN_PAR_PLAN = 20
+MOTS_MAX_PAR_PLAN = 25
+
+
+def nb_plans_pour_mots(nb_mots: int) -> int:
+    """Nombre de plans précis déduit d'un nombre de mots total et de la taille de plan
+    cible — factorisé pour être réutilisable avec un budget de mots autre que celui du
+    débit générique (ex. débit réel mesuré pour une production donnée)."""
+    moyenne_mots_par_plan = (MOTS_MIN_PAR_PLAN + MOTS_MAX_PAR_PLAN) / 2
+    return max(1, round(nb_mots / moyenne_mots_par_plan))
+
+
+def nb_plans_cible(duree_visee: float) -> int:
+    """Nombre de plans précis déduit du budget de mots et d'une taille de plan cible
+    (repère vérifié : 60s ≈ 180 mots, soit 8 plans de 20-25 mots)."""
+    return nb_plans_pour_mots(budget_mots(duree_visee))
+
+
+# Constantes du calcul de max_tokens (voir max_tokens_script ci-dessous). L'ajout des
+# lignes VISUEL a doublé le contenu à produire par plan sans que max_tokens suive : un
+# script de 60s (jusqu'à 15 plans) tronquait en pleine phrase avec l'ancien plafond fixe.
+MOTS_VISUEL_PAR_PLAN = 15  # gabarit large pour "une phrase" de description visuelle
+TOKENS_PAR_MOT = 1.5  # estimation haute pour du français (évite de sous-provisionner)
+TOKENS_FORMATAGE_PAR_PLAN = 8  # "PLAN n: ", "VISUEL n: ", retours à la ligne
+MARGE_MAX_TOKENS = 1.3  # 30 % de marge de sécurité
+MAX_TOKENS_PLANCHER = 600  # jamais en dessous de la valeur qui fonctionnait pour 15-30s
+
+
+def max_tokens_script(duree_visee: float) -> int:
+    """max_tokens calculé à partir de la durée visée, avec une marge pour les lignes
+    VISUEL — remplace l'ancien plafond fixe de 600 tokens, indépendant de la durée."""
+    mots_texte = budget_mots(duree_visee)
+    mots_visuel = nb_plans_max(duree_visee) * MOTS_VISUEL_PAR_PLAN
+    tokens_contenu = (mots_texte + mots_visuel) * TOKENS_PAR_MOT
+    tokens_formatage = nb_plans_max(duree_visee) * TOKENS_FORMATAGE_PAR_PLAN
+    return max(MAX_TOKENS_PLANCHER, round((tokens_contenu + tokens_formatage) * MARGE_MAX_TOKENS))
