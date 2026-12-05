@@ -5,7 +5,7 @@ from pathlib import Path
 from anthropic import Anthropic
 
 from fabrique import config
-from fabrique.logs import FournisseurError
+from fabrique.logs import FournisseurError, log_etape
 
 MODELE = "claude-haiku-5-5"
 
@@ -23,10 +23,10 @@ d'entre {mots_min_par_plan} et {mots_max_par_plan} mots. Cela donne un total d'e
 d'environ {mots_par_seconde:.1f} mots par seconde). Ce nombre de plans et cette fourchette de
 mots par plan sont à respecter aussi précisément que possible, pas seulement comme un plafond.
 
-Rédige le texte des lignes PLAN uniquement en {langue_nom}, {consigne_registre}. Les lignes
-VISUEL ne dépendent jamais de cette langue : elles décrivent toujours des formes et
-pictogrammes abstraits, et ne servent qu'à guider la génération d'image, jamais montrées
-au spectateur.
+Rédige le texte des lignes PLAN uniquement en {langue_nom}, {consigne_registre}. Rédige en
+revanche les lignes VISUEL exclusivement en français, quelle que soit la langue choisie pour
+les lignes PLAN : elles décrivent toujours des formes et pictogrammes abstraits, et ne
+servent qu'à guider la génération d'image, jamais montrées au spectateur.
 
 N'écris rien d'autre que les lignes PLAN et VISUEL."""
 
@@ -75,14 +75,14 @@ def _appeler_anthropic(
     try:
         reponse = client.messages.create(
             model=MODELE,
-            max_tokens=config.max_tokens_script(duree),
+            max_tokens=config.max_tokens_script(duree, langue),
             system=PROMPT_SYSTEME.format(
                 duree=duree,
-                budget_mots=config.budget_mots(duree),
-                nb_plans=config.nb_plans_cible(duree),
+                budget_mots=config.budget_mots(duree, langue),
+                nb_plans=config.nb_plans_cible(duree, langue),
                 mots_min_par_plan=config.MOTS_MIN_PAR_PLAN,
                 mots_max_par_plan=config.MOTS_MAX_PAR_PLAN,
-                mots_par_seconde=config.MOTS_PAR_SECONDE,
+                mots_par_seconde=config.mots_par_seconde(langue),
                 langue_nom=infos_langue["nom"],
                 consigne_registre=infos_langue["consigne_registre"],
             ),
@@ -175,6 +175,51 @@ def reecrire_script(
     return plans
 
 
+def _maxima_mots_par_plan(plans_precedents: list[Plan], nb_mots_vise: int) -> list[int]:
+    """Répartit la cible de mots proportionnellement à la taille actuelle de chaque plan,
+    pour raccourcir plan par plan au lieu de repartir de zéro (voir
+    _consigne_raccourcissement_cible)."""
+    nb_mots_actuel = nb_mots_total(plans_precedents)
+    return [
+        max(1, round(len(p.texte.split()) * nb_mots_vise / nb_mots_actuel)) for p in plans_precedents
+    ]
+
+
+def _consigne_raccourcissement_cible(plans_precedents: list[Plan], nb_mots_vise: int) -> str:
+    """Défaut réel constaté : demander une réécriture complète ("Réécris-le entièrement")
+    pour raccourcir un script ne réduisait pas vraiment sa longueur — le modèle régénérait
+    un texte tout aussi long. Cette consigne demande explicitement de raccourcir CHAQUE
+    plan existant, avec un maximum de mots chiffré par plan, sans changer le nombre de
+    plans ni repartir de zéro."""
+    nb_mots_actuel = nb_mots_total(plans_precedents)
+    maxima = _maxima_mots_par_plan(plans_precedents, nb_mots_vise)
+    lignes = [
+        f"PLAN {p.numero} (actuellement {len(p.texte.split())} mots, à ramener à {m} mots maximum) : {p.texte}"
+        for p, m in zip(plans_precedents, maxima)
+    ]
+    return (
+        f"Le script précédent faisait {nb_mots_actuel} mots, pour une cible de {nb_mots_vise} mots. "
+        "Raccourcis chaque plan ci-dessous à son maximum indiqué, sans réécrire l'ensemble à partir "
+        "de zéro ni changer le nombre de plans :\n" + "\n".join(lignes)
+    )
+
+
+def _journaliser_tentative(plans: list[Plan], nb_mots_vise: int, maxima: list[int] | None = None) -> None:
+    """Journalise le total de mots obtenu, le détail par plan et la cible, à chaque
+    tentative de correction — pour pouvoir distinguer, sur un prochain essai réel, un
+    modèle qui ignore la consigne de longueur d'un défaut de calcul ou de transmission."""
+    detail = ", ".join(f"plan {p.numero}: {len(p.texte.split())} mots" for p in plans)
+    log_etape(f"Tentative de script — {nb_mots_total(plans)} mots au total (cible {nb_mots_vise}) ; {detail}")
+    if maxima is not None:
+        depassements = [
+            f"plan {p.numero} ({len(p.texte.split())} > {m})"
+            for p, m in zip(plans, maxima)
+            if len(p.texte.split()) > m
+        ]
+        if depassements:
+            log_etape(f"Plans dépassant leur maximum demandé : {', '.join(depassements)}")
+
+
 def corriger_script_pour_duree(
     sujet: str,
     plans_precedents: list[Plan],
@@ -193,17 +238,22 @@ def corriger_script_pour_duree(
     debit_reel = nb_mots_actuel / duree_mesuree
     nb_mots_vise = round(duree_visee * debit_reel)
     ecart = nb_mots_vise - nb_mots_actuel
-    consigne_ecart = f"ajoute environ {ecart} mots au total" if ecart > 0 else f"retire environ {-ecart} mots au total"
-    nb_plans_ici = config.nb_plans_pour_mots(nb_mots_vise)
-    ancien = "\n".join(f"PLAN {p.numero}: {p.texte}" for p in plans_precedents)
-    consigne = (
-        f"Le script précédent faisait {nb_mots_actuel} mots pour une voix off mesurée à "
-        f"{duree_mesuree:.1f} secondes, alors que la cible est {duree_visee:.0f} secondes "
-        f"(environ {nb_mots_vise} mots) : {consigne_ecart}. Réécris-le entièrement en visant "
-        f"environ {nb_mots_vise} mots au total pour le texte des lignes PLAN, répartis sur "
-        f"exactement {nb_plans_ici} plans de {config.MOTS_MIN_PAR_PLAN} à "
-        f"{config.MOTS_MAX_PAR_PLAN} mots chacun :\n{ancien}"
-    )
+
+    if ecart < 0:
+        consigne = _consigne_raccourcissement_cible(plans_precedents, nb_mots_vise)
+    else:
+        consigne_ecart = f"ajoute environ {ecart} mots au total"
+        nb_plans_ici = config.nb_plans_pour_mots(nb_mots_vise)
+        ancien = "\n".join(f"PLAN {p.numero}: {p.texte}" for p in plans_precedents)
+        consigne = (
+            f"Le script précédent faisait {nb_mots_actuel} mots pour une voix off mesurée à "
+            f"{duree_mesuree:.1f} secondes, alors que la cible est {duree_visee:.0f} secondes "
+            f"(environ {nb_mots_vise} mots) : {consigne_ecart}. Réécris-le entièrement en visant "
+            f"environ {nb_mots_vise} mots au total pour le texte des lignes PLAN, répartis sur "
+            f"exactement {nb_plans_ici} plans de {config.MOTS_MIN_PAR_PLAN} à "
+            f"{config.MOTS_MAX_PAR_PLAN} mots chacun :\n{ancien}"
+        )
+
     texte_brut, stop_reason = _appeler_anthropic(sujet, duree_visee, consigne, langue=langue)
     plans = _parser_plans(texte_brut)
     if not plans:
@@ -212,6 +262,9 @@ def corriger_script_pour_duree(
         )
     if _est_tronque(plans, stop_reason):
         raise ScriptTronqueError(plans)
+
+    maxima = _maxima_mots_par_plan(plans_precedents, nb_mots_vise) if ecart < 0 else None
+    _journaliser_tentative(plans, nb_mots_vise, maxima)
     return plans
 
 
@@ -230,15 +283,20 @@ def corriger_script_mots(
     nb_mots_actuel = nb_mots_total(plans_precedents)
     nb_mots_vise = round(duree_visee * mots_par_seconde)
     ecart = nb_mots_vise - nb_mots_actuel
-    consigne_ecart = f"ajoute environ {ecart} mots au total" if ecart > 0 else f"retire environ {-ecart} mots au total"
-    nb_plans_ici = config.nb_plans_pour_mots(nb_mots_vise)
-    ancien = "\n".join(f"PLAN {p.numero}: {p.texte}" for p in plans_precedents)
-    consigne = (
-        f"Le script précédent faisait {nb_mots_actuel} mots, pour une cible de {nb_mots_vise} mots : "
-        f"{consigne_ecart}. Réécris-le entièrement en répartissant le total sur exactement "
-        f"{nb_plans_ici} plans de {config.MOTS_MIN_PAR_PLAN} à "
-        f"{config.MOTS_MAX_PAR_PLAN} mots chacun :\n{ancien}"
-    )
+
+    if ecart < 0:
+        consigne = _consigne_raccourcissement_cible(plans_precedents, nb_mots_vise)
+    else:
+        consigne_ecart = f"ajoute environ {ecart} mots au total"
+        nb_plans_ici = config.nb_plans_pour_mots(nb_mots_vise)
+        ancien = "\n".join(f"PLAN {p.numero}: {p.texte}" for p in plans_precedents)
+        consigne = (
+            f"Le script précédent faisait {nb_mots_actuel} mots, pour une cible de {nb_mots_vise} mots : "
+            f"{consigne_ecart}. Réécris-le entièrement en répartissant le total sur exactement "
+            f"{nb_plans_ici} plans de {config.MOTS_MIN_PAR_PLAN} à "
+            f"{config.MOTS_MAX_PAR_PLAN} mots chacun :\n{ancien}"
+        )
+
     texte_brut, stop_reason = _appeler_anthropic(sujet, duree_visee, consigne, langue=langue)
     plans = _parser_plans(texte_brut)
     if not plans:
@@ -247,6 +305,9 @@ def corriger_script_mots(
         )
     if _est_tronque(plans, stop_reason):
         raise ScriptTronqueError(plans)
+
+    maxima = _maxima_mots_par_plan(plans_precedents, nb_mots_vise) if ecart < 0 else None
+    _journaliser_tentative(plans, nb_mots_vise, maxima)
     return plans
 
 
