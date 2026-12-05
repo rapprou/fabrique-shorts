@@ -40,7 +40,12 @@
 | P2-C8 | Durée toujours hors tolérance après correction → erreur claire, aucune image ni vidéo | `tests/test_p2_c7_c8_correction_duree.py::test_duree_toujours_hors_tolerance_apres_correction_arrete_sans_image_ni_video` |
 | P2-C9 | Coût estimé d'une vidéo de 60 s (pire cas, 1 correction) ≤ 0,20 € | `tests/test_p2_c9_cout.py::test_cout_estime_dune_video_de_60_secondes_reste_sous_0_20_euros` |
 
-Couverture : 20/20 parcours (Phase 1 + Phase 2).
+| P3-C1 | Production en espagnol → script affiché rédigé en espagnol | `tests/test_p3_c1_c4_langue.py::test_p3_c1_production_en_espagnol_transmet_la_langue_au_script` + confirmé en réel (voir ci-dessous) |
+| P3-C2 | Production en espagnol → voix off en espagnol | `tests/test_p3_c1_c4_langue.py::test_p3_c2_production_en_espagnol_utilise_la_voix_espagnole_par_defaut` + confirmé en réel |
+| P3-C3 | Sans langue précisée → script et voix restent en français | `tests/test_p3_c1_c4_langue.py::test_p3_c3_sans_langue_precisee_le_francais_reste_inchange` |
+| P3-C4 | Voix incohérente avec la langue demandée → refus avant tout appel payant | `tests/test_p3_c1_c4_langue.py::test_p3_c4_voix_incoherente_avec_la_langue_est_refusee_avant_tout_appel` |
+
+Couverture : 24/24 parcours (Phase 1 + Phase 2 + Phase 3).
 
 ### Invariants de sécurité des images (Phase 1, vérifiés avec la Phase 2)
 
@@ -54,6 +59,15 @@ Couverture : 20/20 parcours (Phase 1 + Phase 2).
 | Image refusée → régénération ciblée, au plus 2 fois par plan | `tests/test_images.py::test_image_refusee_puis_acceptee_apres_une_regeneration` + `test_image_acceptee_a_la_deuxieme_regeneration` |
 | Une image refusée (après régénérations) arrête la production sans assembler | `tests/test_validation_images_cli.py::test_image_refusee_arrete_sans_assembler_ni_video` |
 
+### Invariants de langue (Phase 3)
+
+| Invariant | Test |
+|---|---|
+| Script rédigé en vouvoiement (fr) ou usted (es), de façon cohérente | `tests/test_script.py::test_generer_script_sans_langue_precisee_consigne_le_francais_et_le_vouvoiement` + `test_generer_script_en_espagnol_consigne_l_espagnol_et_le_usted` + confirmé en réel (voir ci-dessous) |
+| Lignes VISUEL toujours en français, quelle que soit la langue du script | `tests/test_script.py::test_generer_script_en_espagnol_impose_quand_meme_le_francais_pour_les_lignes_visuel` + confirmé en réel |
+| Cohérence langue/voix vérifiée avant tout appel fournisseur payant | `tests/test_voice.py::test_valider_coherence_langue_voix_refuse_une_voix_incoherente` + `tests/test_p3_c1_c4_langue.py::test_p3_c4_voix_incoherente_avec_la_langue_est_refusee_avant_tout_appel` |
+| Règles de sécurité des images identiques, indépendantes de la langue | inchangées (Phase 1/2, voir ci-dessus) — aucune consigne ni filtre spécifique à la langue dans `fabrique/images.py` |
+
 ### Test réel du 2026-12-05 (Phase 2)
 
 Production réelle : sujet « 3 tâches à automatiser dans une petite entreprise », 60 s demandées, voix `fr-FR-Standard-B`, 8 plans. Dossier : `output/20261205-115429-3-taches-a-automatiser-dans-une-petite-entreprise/`.
@@ -63,6 +77,20 @@ Production réelle : sujet « 3 tâches à automatiser dans une petite entrepris
 - Sous-titres présents sur l'ensemble des plans.
 - Défaut constaté, sans impact sur les critères P2 : certaines images contiennent des chiffres parasites ou des éléments hors sujet malgré le gabarit positif — noté dans `docs/PLAN.md` (« Observations non planifiées »), à qualifier via `/investigue`.
 - Défaut constaté, rattaché à la Phase 4 déjà planifiée (mise en page image/sous-titre) : sous-titres dépassant 2 lignes sur les plans au texte long — confirme P4-C2/C3/C4, noté dans `docs/PLAN.md`.
+
+Ce test réel n'a pas été rejoué par cette vérification (aucun appel API payant effectué) ; il sert de preuve d'exécution en conditions réelles en complément de la suite mockée.
+
+### Test réel du 2026-12-05 (Phase 3, espagnol)
+
+Production réelle : sujet « 3 tareas para automatizar en una pequeña empresa », espagnol (`--langue es`), 30 s demandées, voix par défaut (`es-ES-Standard-E`), 4 plans. Dossier : `output/20261205-180117-3-tareas-para-automatizar-en-una-pequena-empresa/`.
+
+- Durée du `video.mp4` mesurée (`ffprobe`) : **33,22 s**, dans la plage attendue 25-35 s ✓ (P3-C1/C2, durée fidèle malgré le changement de langue). Format confirmé 1080×1920 (9:16).
+- `script.json` lu directement : les 4 lignes PLAN sont rédigées en espagnol, au registre `usted` de façon cohérente sur tout le script (« ¿Sabe…? », « su equipo », « Sus ventas », « Empiece ») — aucune forme `tú` constatée ✓ (P3-C1, invariant vouvoiement/usted).
+- Les 4 lignes VISUEL sont rédigées en français (« Deux rectangles gris reliés… », « Une pile de rectangles blancs… », etc.), alors que le script est en espagnol ✓ — confirme le correctif du défaut constaté lors du précédent essai réel (lignes VISUEL qui sortaient en espagnol).
+- Mots par plan : 28, 19, 21, 28 (total 96 mots) — débit implicite mesuré ≈ 2,89 mots/s, proche du débit provisoire espagnol (2,8 mots/s) ; pas de recalibration jugée nécessaire pour l'instant au vu de ce seul test.
+- 4 images inspectées visuellement : formes et pictogrammes abstraits conformes au gabarit positif, aucun mot ni visage, aucune image signalée par le filtre de sécurité fal.ai ✓ (invariants de sécurité des images inchangés par la langue, P3 invariant).
+- P3-C3 (défaut français inchangé) et P3-C4 (voix incohérente refusée) ne sont pas concernés par ce test (production en espagnol avec voix cohérente) ; couverts par la suite automatisée ci-dessus.
+- Qualité de la voix espagnole : jugée par l'utilisateur, confirmée **naturelle et facile à comprendre**.
 
 Ce test réel n'a pas été rejoué par cette vérification (aucun appel API payant effectué) ; il sert de preuve d'exécution en conditions réelles en complément de la suite mockée.
 
