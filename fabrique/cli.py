@@ -6,11 +6,12 @@ from fabrique.images import generer_images_pour_plans, valider_et_regenerer_imag
 from fabrique.logs import FournisseurError, log_erreur, log_etape
 from fabrique.music import choisir_musique
 from fabrique.script import (
+    ScriptTronqueError,
     afficher_script,
     corriger_script_pour_duree,
     demander_validation,
+    estimer_duree_secondes,
     generer_script,
-    nb_mots_total,
     reecrire_script,
     sauvegarder_script,
 )
@@ -37,28 +38,63 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     return args
 
 
-# Au-delà de ce multiple du budget de mots, le script est considéré "nettement" trop
-# long et redemandé silencieusement, sans être montré ni générer de voix.
-SEUIL_DEPASSEMENT_MOTS = 1.5
-MAX_REGENERATIONS_SILENCIEUSES = 2
+# Nombre de régénérations silencieuses (en plus de l'essai initial) tentées avant de
+# montrer le script tel quel — qu'il soit tronqué (jamais affiché, voir plus bas) ou
+# seulement hors tolérance de durée (affiché avec un avertissement en dernier recours).
+MAX_REGENERATIONS_SCRIPT = 2
 
 
-def _regenerer_si_trop_long(plans, sujet: str, duree: float):
-    budget = config.budget_mots(duree)
-    essais = 0
-    while nb_mots_total(plans) > budget * SEUIL_DEPASSEMENT_MOTS and essais < MAX_REGENERATIONS_SILENCIEUSES:
+def _script_fiable(generer, duree: float):
+    """Génère un script en filtrant les réponses tronquées (jamais affichées à
+    valider), et redemande si la durée estimée est hors tolérance, avant de montrer
+    quoi que ce soit à l'utilisateur — au plus MAX_REGENERATIONS_SCRIPT régénérations.
+    Retourne (plans, avertissement) ; avertissement est None sauf si la durée reste
+    hors tolérance après toutes les tentatives (le script est alors quand même
+    retourné, avec un avertissement clair à afficher)."""
+    tolerance = config.tolerance_duree_secondes(duree)
+
+    for tentative in range(MAX_REGENERATIONS_SCRIPT + 1):
+        try:
+            plans = generer()
+        except ScriptTronqueError:
+            if tentative == MAX_REGENERATIONS_SCRIPT:
+                raise FournisseurError(
+                    "Anthropic (script)",
+                    "génération du script",
+                    "réponse tronquée après plusieurs tentatives, jamais affichée pour validation",
+                )
+            log_etape(
+                f"Script tronqué par le modèle — nouvelle génération "
+                f"({tentative + 1}/{MAX_REGENERATIONS_SCRIPT})..."
+            )
+            continue
+
+        duree_estimee = estimer_duree_secondes(plans)
+        if abs(duree_estimee - duree) <= tolerance:
+            return plans, None
+
+        if tentative == MAX_REGENERATIONS_SCRIPT:
+            avertissement = (
+                f"durée estimée ~{duree_estimee:.0f}s hors tolérance "
+                f"(visée {duree:.0f}s ± {tolerance:.1f}s) malgré les tentatives de correction."
+            )
+            return plans, avertissement
+
         log_etape(
-            f"Script trop long ({nb_mots_total(plans)} mots pour un budget de {budget}) "
-            "— nouvelle génération avant affichage..."
+            f"Durée estimée ~{duree_estimee:.0f}s hors tolérance "
+            f"(visée {duree:.0f}s ± {tolerance:.1f}s) — nouvelle génération "
+            f"({tentative + 1}/{MAX_REGENERATIONS_SCRIPT})..."
         )
-        plans = generer_script(sujet, duree)
-        essais += 1
-    return plans
+
+    raise AssertionError("boucle de génération du script terminée sans résultat")  # jamais atteint
 
 
-def _valider_script(plans, sujet: str, duree: float):
+def _valider_script(plans, sujet: str, duree: float, avertissement: str | None = None):
+    premier_tour = True
     while True:
-        plans = _regenerer_si_trop_long(plans, sujet, duree)
+        if premier_tour and avertissement:
+            print(f"\n⚠ Avertissement : {avertissement}\n")
+        premier_tour = False
         afficher_script(plans)
         reponse = demander_validation()
         if reponse == "v":
@@ -69,8 +105,8 @@ def _valider_script(plans, sujet: str, duree: float):
 
 
 def _obtenir_script_valide(sujet: str, duree: float):
-    plans = generer_script(sujet, duree)
-    return _valider_script(plans, sujet, duree)
+    plans, avertissement = _script_fiable(lambda: generer_script(sujet, duree), duree)
+    return _valider_script(plans, sujet, duree, avertissement)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -114,8 +150,10 @@ def main(argv: list[str] | None = None) -> int:
                 f"Durée mesurée {duree_mesuree:.1f}s hors tolérance "
                 f"(visée {duree_visee:.0f}s ± {tolerance:.1f}s) — correction du script..."
             )
-            plans_corriges = corriger_script_pour_duree(sujet, plans, duree_visee, duree_mesuree)
-            plans = _valider_script(plans_corriges, sujet, duree_visee)
+            plans_corriges, avertissement = _script_fiable(
+                lambda: corriger_script_pour_duree(sujet, plans, duree_visee, duree_mesuree), duree_visee
+            )
+            plans = _valider_script(plans_corriges, sujet, duree_visee, avertissement)
             if plans is None:
                 print("Production abandonnée, aucun fichier n'a été produit.")
                 return 0

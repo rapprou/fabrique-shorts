@@ -2,8 +2,14 @@ from unittest.mock import patch
 
 from fabrique.script import Plan
 
-PLANS_INITIAUX = [Plan(numero=1, texte="Script trop long")]
-PLANS_CORRIGES = [Plan(numero=1, texte="Script corrigé")]
+# ~90 mots (MOTS_PAR_SECONDE=3.0 -> ~30s estimées) : passe le contrôle de durée ESTIMÉE
+# avant affichage (_script_fiable) sans déclencher de régénération ; seul le contrôle de
+# durée MESURÉE sur la voix (duree_audio, objet de ces tests) doit jouer un rôle ici.
+TEXTE_SCRIPT_TROP_LONG = "Script trop long " + " ".join(["mot"] * 87) + "."
+TEXTE_SCRIPT_CORRIGE = "Script corrigé " + " ".join(["mot"] * 88) + "."
+
+PLANS_INITIAUX = [Plan(numero=1, texte=TEXTE_SCRIPT_TROP_LONG, visuel="Un bloc bleu.")]
+PLANS_CORRIGES = [Plan(numero=1, texte=TEXTE_SCRIPT_CORRIGE, visuel="Un bloc vert.")]
 
 
 def test_duree_hors_tolerance_regenere_le_script_et_revalide_avant_la_voix(tmp_path, capsys, monkeypatch):

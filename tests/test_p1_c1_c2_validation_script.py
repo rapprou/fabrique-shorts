@@ -2,8 +2,14 @@ from unittest.mock import patch
 
 from fabrique.script import Plan
 
-PLANS_EXEMPLE = [Plan(numero=1, texte="Premier plan"), Plan(numero=2, texte="Second plan")]
-PLANS_REECRITS = [Plan(numero=1, texte="Version réécrite")]
+# ~90 mots au total (MOTS_PAR_SECONDE=3.0 -> ~30s estimées, dans la tolérance par défaut
+# de la durée de 30s) : passe le contrôle de durée estimée avant affichage sans
+# déclencher de régénération silencieuse, pour isoler ce que ces tests vérifient.
+PLANS_EXEMPLE = [
+    Plan(numero=1, texte="Premier plan " + " ".join(["mot"] * 44) + "."),
+    Plan(numero=2, texte="Second plan " + " ".join(["mot"] * 44) + "."),
+]
+PLANS_REECRITS = [Plan(numero=1, texte="Version réécrite " + " ".join(["mot"] * 88) + ".")]
 
 
 def test_p1_c1_script_affiche_avant_toute_generation_voix_ou_image(tmp_path, capsys, monkeypatch):
