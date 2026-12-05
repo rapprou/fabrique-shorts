@@ -180,6 +180,8 @@ Le fournisseur de script, de voix ou d'images peut être changé par un réglage
 
 **User stories** : aucune dans `docs/PRD.md` actuel — retenu suite au retour de recette sur la lisibilité des sous-titres (Phase 1).
 
+> Confirmation (test réel du 2026-12-05, Phase 2, 60 s) : la vidéo produite a montré des sous-titres dépassant 2 lignes à l'écran pour les plans au texte long. Confirme la nécessité du découpage en segments de cette phase (P7-C3 à P7-C5) ; pas de régression bloquante sur les critères déjà livrés.
+
 ### Ce qu'on livre
 
 La position verticale du bandeau de sous-titres devient un réglage par vidéo (et non plus seulement une valeur par défaut globale), modifiable au lancement. Les phrases longues d'un plan sont découpées en plusieurs sous-titres successifs d'au plus 2 lignes chacun, qui s'enchaînent dans le temps pendant la durée du plan, au lieu d'un seul bloc de texte affiché en continu du début à la fin du plan. Le style du sous-titre (police, taille de texte, couleur, apparence du bandeau) est regroupé en styles réutilisables, choisis par l'utilisateur à chaque vidéo plutôt que fixés en dur.
@@ -201,3 +203,11 @@ La position verticale du bandeau de sous-titres devient un réglage par vidéo (
 ## Bloquée par
 
 - Phase 6.
+
+---
+
+## Observations non planifiées
+
+> Constatées en recette réelle, pas encore rattachées à une phase ni un critère — à qualifier via `/investigue` avant d'être planifiées.
+
+- **Images avec chiffres parasites ou hors sujet** (test réel du 2026-12-05, Phase 2, 60 s) : malgré le gabarit positif (formes, pictogrammes, blocs de couleur — aucune demande de texte), plusieurs images produites contiennent des suites de chiffres qui ne correspondent à rien dans le plan (ex. nombres isolés dans un pictogramme de document ou de graphique). Ne viole pas l'invariant « aucune description ne doit demander un mot, un libellé ou un avatar » (le gabarit n'en demande toujours aucun) mais le modèle d'image en fait parfois apparaître spontanément. Aucune image signalée par le filtre de sécurité fal.ai sur ce test ; défaut de pertinence visuelle, pas de sécurité.
