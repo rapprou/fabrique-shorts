@@ -3,6 +3,7 @@ option). P3-C4 : une voix incohérente avec la langue demandée est refusée ava
 appel fournisseur (ni script, ni voix, ni image)."""
 from unittest.mock import patch
 
+from fabrique import config
 from fabrique.script import Plan
 
 # ~90 mots (MOTS_PAR_SECONDE=3.0 -> ~30s estimées, dans la tolérance par défaut) : évite
@@ -81,6 +82,39 @@ def test_p3_c3_sans_langue_precisee_le_francais_reste_inchange(tmp_path, monkeyp
     assert script_mock.call_args.args[2] == "fr"
     assert voix_mock.call_args.args[2] == "fr-FR-Standard-A"
     correction_mots_mock.assert_not_called()
+
+
+def test_production_en_espagnol_hors_tolerance_utilise_le_debit_espagnol_des_le_premier_essai(
+    tmp_path, monkeypatch
+):
+    # Défaut réel constaté : les régénérations silencieuses (avant toute mesure de voix)
+    # utilisaient le débit générique français (3.0 mots/s) même en espagnol. Elles doivent
+    # utiliser le débit espagnol (2.8 mots/s) dès le premier essai, pas seulement après une
+    # mesure de voix réelle hors tolérance.
+    monkeypatch.setattr("fabrique.workdir.OUTPUT_ROOT", tmp_path)
+    # 150 mots : à 2.8 mots/s, ~53.6s (hors tolérance pour 30s) ; à 3.0 mots/s, 50s
+    # (également hors tolérance) — peu importe ici, seul le débit transmis à la
+    # régénération silencieuse est contrôlé.
+    plans_trop_longs = [Plan(numero=1, texte="Un plan " + " ".join(["palabra"] * 149) + ".")]
+
+    with (
+        patch("fabrique.cli.generer_script", return_value=plans_trop_longs),
+        patch("fabrique.cli.corriger_script_mots", return_value=PLANS_EXEMPLE_ES) as correction_mock,
+        patch("fabrique.cli.demander_validation", return_value="v"),
+        patch("fabrique.cli.generer_voix_pour_plans", return_value={1: tmp_path / "v1.mp3"}),
+        patch("fabrique.cli.duree_audio", return_value=30.0),
+        patch("fabrique.cli.generer_images_pour_plans", return_value={1: tmp_path / "i1.png"}),
+        patch("fabrique.cli.valider_et_regenerer_images", return_value=True),
+        patch("fabrique.cli.choisir_musique", return_value=None),
+        patch("fabrique.cli.assembler_video", side_effect=lambda *a: a[-1].write_bytes(b"x") or a[-1]),
+    ):
+        from fabrique.cli import main
+
+        code = main(["--sujet", "las abejas", "--langue", "es"])
+
+    assert code == 0
+    correction_mock.assert_called_once()
+    assert correction_mock.call_args.args[3] == config.mots_par_seconde("es")
 
 
 def test_p3_c4_voix_incoherente_avec_la_langue_est_refusee_avant_tout_appel(tmp_path, capsys, monkeypatch):

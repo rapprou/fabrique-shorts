@@ -160,8 +160,13 @@ def _valider_script(
 
 
 def _obtenir_script_valide(sujet: str, duree: float, langue: str = config.LANGUE_PAR_DEFAUT):
-    plans, avertissement = _script_fiable(lambda: generer_script(sujet, duree, langue), sujet, duree, langue=langue)
-    return _valider_script(plans, sujet, duree, avertissement, langue=langue)
+    # Débit de la langue demandée (pas le débit générique français) dès le premier essai
+    # et pour les régénérations silencieuses avant toute mesure de voix réelle.
+    debit = config.mots_par_seconde(langue)
+    plans, avertissement = _script_fiable(
+        lambda: generer_script(sujet, duree, langue), sujet, duree, mots_par_seconde=debit, langue=langue
+    )
+    return _valider_script(plans, sujet, duree, avertissement, mots_par_seconde=debit, langue=langue)
 
 
 def main(argv: list[str] | None = None) -> int:
