@@ -122,6 +122,19 @@ def test_reecrire_script_redemande_un_script(anthropic_cls):
 
 @patch("fabrique.script.config.ANTHROPIC_API_KEY", "fausse-cle")
 @patch("fabrique.script.Anthropic")
+def test_reecrire_script_propage_la_langue_espagnole(anthropic_cls):
+    autre_texte = "PLAN 1: Versión nueva.\nVISUEL 1: Un rectángulo azul."
+    anthropic_cls.return_value.messages.create.return_value = _fausse_reponse(_bloc_text(autre_texte))
+
+    plans_precedents = [Plan(numero=1, texte="texto anterior")]
+    reecrire_script("las abejas", plans_precedents, langue="es")
+
+    _, kwargs = anthropic_cls.return_value.messages.create.call_args
+    assert "usted" in kwargs["system"]
+
+
+@patch("fabrique.script.config.ANTHROPIC_API_KEY", "fausse-cle")
+@patch("fabrique.script.Anthropic")
 def test_reponse_avec_bloc_thinking_puis_texte_extrait_le_texte(anthropic_cls):
     anthropic_cls.return_value.messages.create.return_value = _fausse_reponse(
         _bloc_thinking(), _bloc_text(TEXTE_COMPLET)
@@ -182,6 +195,62 @@ def test_generer_script_transmet_un_budget_de_mots_et_un_nombre_de_plans_precis(
     assert "exactement 8 plans" in systeme
     assert "20" in systeme
     assert "25" in systeme
+
+
+@patch("fabrique.script.config.ANTHROPIC_API_KEY", "fausse-cle")
+@patch("fabrique.script.Anthropic")
+def test_generer_script_sans_langue_precisee_consigne_le_francais_et_le_vouvoiement(anthropic_cls):
+    anthropic_cls.return_value.messages.create.return_value = _fausse_reponse(_bloc_text(TEXTE_COMPLET))
+
+    generer_script("les abeilles", duree=30)
+
+    _, kwargs = anthropic_cls.return_value.messages.create.call_args
+    systeme = kwargs["system"]
+    assert "français" in systeme
+    assert "vouvoiement" in systeme
+
+
+@patch("fabrique.script.config.ANTHROPIC_API_KEY", "fausse-cle")
+@patch("fabrique.script.Anthropic")
+def test_generer_script_en_espagnol_consigne_l_espagnol_et_le_usted(anthropic_cls):
+    anthropic_cls.return_value.messages.create.return_value = _fausse_reponse(_bloc_text(TEXTE_COMPLET))
+
+    generer_script("las abejas", duree=30, langue="es")
+
+    _, kwargs = anthropic_cls.return_value.messages.create.call_args
+    systeme = kwargs["system"]
+    assert "espagnol d'Espagne" in systeme
+    assert "usted" in systeme
+
+
+@patch("fabrique.script.config.ANTHROPIC_API_KEY", "fausse-cle")
+@patch("fabrique.script.Anthropic")
+def test_generer_script_en_espagnol_impose_quand_meme_le_francais_pour_les_lignes_visuel(anthropic_cls):
+    # Défaut réel constaté : sans consigne explicite, le modèle rédigeait aussi les
+    # lignes VISUEL en espagnol. La consigne doit nommer le français sans ambiguïté.
+    anthropic_cls.return_value.messages.create.return_value = _fausse_reponse(_bloc_text(TEXTE_COMPLET))
+
+    generer_script("las abejas", duree=30, langue="es")
+
+    _, kwargs = anthropic_cls.return_value.messages.create.call_args
+    systeme = kwargs["system"]
+    assert "lignes VISUEL exclusivement en français" in systeme
+
+
+@patch("fabrique.script.config.ANTHROPIC_API_KEY", "fausse-cle")
+@patch("fabrique.script.Anthropic")
+def test_generer_script_en_espagnol_transmet_le_budget_de_mots_espagnol(anthropic_cls):
+    # Défaut réel constaté : le budget envoyé au modèle restait celui du français (débit
+    # générique 3.0 mots/s), alors que l'espagnol a son propre débit provisoire (2.8).
+    anthropic_cls.return_value.messages.create.return_value = _fausse_reponse(_bloc_text(TEXTE_COMPLET))
+
+    generer_script("las abejas", duree=30, langue="es")
+
+    _, kwargs = anthropic_cls.return_value.messages.create.call_args
+    systeme = kwargs["system"]
+    # 30 x 2.8 mots/s = 84 mots (pas 90, le budget français).
+    assert "84" in systeme
+    assert "90" not in systeme
 
 
 @patch("fabrique.script.config.ANTHROPIC_API_KEY", "fausse-cle")
@@ -332,7 +401,20 @@ def test_corriger_script_pour_duree_reproduit_le_cas_reel_51_7s_mesurees_pour_60
 
 @patch("fabrique.script.config.ANTHROPIC_API_KEY", "fausse-cle")
 @patch("fabrique.script.Anthropic")
-def test_corriger_script_mots_indique_le_compte_et_l_ecart_a_combler(anthropic_cls):
+def test_corriger_script_pour_duree_propage_la_langue_espagnole(anthropic_cls):
+    autre_texte = "PLAN 1: Versión corregida.\nVISUEL 1: Un bloque naranja."
+    anthropic_cls.return_value.messages.create.return_value = _fausse_reponse(_bloc_text(autre_texte))
+
+    plans_precedents = [Plan(numero=1, texte="texto anterior demasiado largo", visuel="Un bloque azul.")]
+    corriger_script_pour_duree("las abejas", plans_precedents, duree_visee=30, duree_mesuree=42.3, langue="es")
+
+    _, kwargs = anthropic_cls.return_value.messages.create.call_args
+    assert "usted" in kwargs["system"]
+
+
+@patch("fabrique.script.config.ANTHROPIC_API_KEY", "fausse-cle")
+@patch("fabrique.script.Anthropic")
+def test_corriger_script_mots_indique_le_compte_et_l_ecart_a_combler(anthropic_cls, capsys):
     autre_texte = "PLAN 1: Version plus longue.\nVISUEL 1: Un bloc orange."
     anthropic_cls.return_value.messages.create.return_value = _fausse_reponse(_bloc_text(autre_texte))
 
@@ -351,10 +433,17 @@ def test_corriger_script_mots_indique_le_compte_et_l_ecart_a_combler(anthropic_c
     # Répartition précise, pas un plafond.
     assert "exactement" in consigne
 
+    # Journalisation de la tentative (point 2 de l'investigation) : total obtenu et cible.
+    sortie = capsys.readouterr().out
+    assert "cible 90" in sortie
+
 
 @patch("fabrique.script.config.ANTHROPIC_API_KEY", "fausse-cle")
 @patch("fabrique.script.Anthropic")
-def test_corriger_script_mots_demande_de_retirer_si_trop_long(anthropic_cls):
+def test_corriger_script_mots_raccourcit_plan_par_plan_avec_un_maximum_chiffre(anthropic_cls):
+    # Défaut réel constaté : la correction redemandait une réécriture complète, qui ne
+    # raccourcissait pas vraiment le texte. Elle doit maintenant raccourcir chaque plan
+    # existant avec un maximum de mots chiffré, pas repartir de zéro.
     autre_texte = "PLAN 1: Version plus courte.\nVISUEL 1: Un bloc orange."
     anthropic_cls.return_value.messages.create.return_value = _fausse_reponse(_bloc_text(autre_texte))
 
@@ -365,7 +454,86 @@ def test_corriger_script_mots_demande_de_retirer_si_trop_long(anthropic_cls):
     _, kwargs = anthropic_cls.return_value.messages.create.call_args
     consigne = kwargs["messages"][0]["content"]
     assert "200 mots" in consigne
-    assert "retire environ 110 mots" in consigne
+    # budget_mots(30) = 90 -> plan unique ramené à 90 mots maximum.
+    assert "90 mots maximum" in consigne
+    assert "Raccourcis" in consigne
+    assert "Réécris-le entièrement" not in consigne
+    assert "exactement" not in consigne  # pas de contrainte de nombre de plans ici
+
+
+@patch("fabrique.script.config.ANTHROPIC_API_KEY", "fausse-cle")
+@patch("fabrique.script.Anthropic")
+def test_corriger_script_mots_repartit_le_maximum_proportionnellement_par_plan(anthropic_cls):
+    autre_texte = "PLAN 1: Un.\nVISUEL 1: Un bloc.\nPLAN 2: Deux.\nVISUEL 2: Un bloc."
+    anthropic_cls.return_value.messages.create.return_value = _fausse_reponse(_bloc_text(autre_texte))
+
+    # Plan 1 : 40 mots, Plan 2 : 160 mots -> total 200 mots, cible 90 mots (30s x 3.0).
+    plans_precedents = [
+        Plan(numero=1, texte=" ".join(["mot"] * 40), visuel="Un bloc bleu."),
+        Plan(numero=2, texte=" ".join(["mot"] * 160), visuel="Un bloc vert."),
+    ]
+    corriger_script_mots("les abeilles", plans_precedents, duree_visee=30)
+
+    _, kwargs = anthropic_cls.return_value.messages.create.call_args
+    consigne = kwargs["messages"][0]["content"]
+    # Plan 1 : 40 * 90/200 = 18 mots max. Plan 2 : 160 * 90/200 = 72 mots max.
+    assert "PLAN 1 (actuellement 40 mots, à ramener à 18 mots maximum)" in consigne
+    assert "PLAN 2 (actuellement 160 mots, à ramener à 72 mots maximum)" in consigne
+
+
+@patch("fabrique.script.config.ANTHROPIC_API_KEY", "fausse-cle")
+@patch("fabrique.script.Anthropic")
+def test_corriger_script_mots_journalise_un_depassement_du_maximum_sans_tronquer(anthropic_cls, capsys):
+    # Le plan renvoyé dépasse son maximum (90 mots demandés, 150 rendus) : aucune
+    # troncature automatique du texte, mais le dépassement est journalisé pour permettre
+    # de distinguer, sur le prochain essai réel, un modèle qui ignore la consigne (H1)
+    # d'un défaut de plomberie (H3, déjà écarté par ailleurs).
+    texte_150_mots = " ".join(["mot"] * 150) + "."
+    autre_texte = f"PLAN 1: {texte_150_mots}\nVISUEL 1: Un bloc orange."
+    anthropic_cls.return_value.messages.create.return_value = _fausse_reponse(_bloc_text(autre_texte))
+
+    texte_200_mots = " ".join(["mot"] * 200)
+    plans_precedents = [Plan(numero=1, texte=texte_200_mots, visuel="Un bloc bleu.")]
+    nouveaux_plans = corriger_script_mots("les abeilles", plans_precedents, duree_visee=30)
+
+    assert len(nouveaux_plans[0].texte.split()) == 150  # texte renvoyé non modifié, pas tronqué
+    sortie = capsys.readouterr().out
+    assert "dépass" in sortie.lower()
+
+
+@patch("fabrique.script.config.ANTHROPIC_API_KEY", "fausse-cle")
+@patch("fabrique.script.Anthropic")
+def test_corriger_script_mots_propage_la_langue_espagnole(anthropic_cls):
+    autre_texte = "PLAN 1: Versión más larga.\nVISUEL 1: Un bloque naranja."
+    anthropic_cls.return_value.messages.create.return_value = _fausse_reponse(_bloc_text(autre_texte))
+
+    plans_precedents = [Plan(numero=1, texte="uno dos tres cuatro", visuel="Un bloque azul.")]
+    corriger_script_mots("las abejas", plans_precedents, duree_visee=30, langue="es")
+
+    _, kwargs = anthropic_cls.return_value.messages.create.call_args
+    assert "usted" in kwargs["system"]
+
+
+@patch("fabrique.script.config.ANTHROPIC_API_KEY", "fausse-cle")
+@patch("fabrique.script.Anthropic")
+def test_corriger_script_pour_duree_raccourcit_plan_par_plan_quand_trop_long(anthropic_cls, capsys):
+    autre_texte = "PLAN 1: Version plus courte.\nVISUEL 1: Un bloc orange."
+    anthropic_cls.return_value.messages.create.return_value = _fausse_reponse(_bloc_text(autre_texte))
+
+    # 200 mots mesurés à 50s -> débit réel 4.0 mots/s ; cible 30s -> 120 mots (raccourcir).
+    texte_200_mots = " ".join(["mot"] * 200)
+    plans_precedents = [Plan(numero=1, texte=texte_200_mots, visuel="Un bloc bleu.")]
+    corriger_script_pour_duree("les abeilles", plans_precedents, duree_visee=30, duree_mesuree=50.0)
+
+    _, kwargs = anthropic_cls.return_value.messages.create.call_args
+    consigne = kwargs["messages"][0]["content"]
+    assert "200 mots" in consigne
+    assert "120 mots maximum" in consigne
+    assert "Raccourcis" in consigne
+    assert "Réécris-le entièrement" not in consigne
+
+    sortie = capsys.readouterr().out
+    assert "cible 120" in sortie
 
 
 def test_sauvegarder_puis_charger_script_redonne_les_memes_plans(tmp_path):

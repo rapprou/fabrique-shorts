@@ -19,14 +19,40 @@ IMAGE_HEIGHT = 1024
 DUREE_VISEE_SECONDES = 30
 DUREE_MIN_SECONDES = 15
 DUREE_MAX_SECONDES = 60
-# Calibré sur deux productions réelles (voix fr-FR-Standard-A et -B) : 194 mots pour
-# 64,752 s de voix mesurée, soit ~2,995 mots/s — remplace l'ancienne estimation de 2,5
-# mots/s qui sous-estimait systématiquement le débit réel de la voix off.
-MOTS_PAR_SECONDE = 3.0
+# Français calibré sur deux productions réelles (voix fr-FR-Standard-A et -B) : 194 mots
+# pour 64,752 s de voix mesurée, soit ~2,995 mots/s — remplace l'ancienne estimation de
+# 2,5 mots/s qui sous-estimait systématiquement le débit réel de la voix off.
+# Espagnol provisoire (PLAN Phase 3) : un essai réel a mesuré ~2,8 mots/s (débit plus
+# lent que le français, cohérence formelle "usted" comprise) — à recalibrer dès qu'un
+# essai réel espagnol fiable (script dans la plage) sera disponible.
+MOTS_PAR_SECONDE_PAR_LANGUE: dict[str, float] = {
+    "fr": 3.0,
+    "es": 2.8,
+}
+MOTS_PAR_SECONDE = MOTS_PAR_SECONDE_PAR_LANGUE["fr"]  # rétrocompatibilité, usage français
 SECONDES_PAR_PLAN = 4
 
 SOUS_TITRE_MARGE_BASSE_PX = int(os.environ.get("SOUS_TITRE_MARGE_BASSE_PX", "350"))
 SOUS_TITRE_OPACITE_BANDEAU = float(os.environ.get("SOUS_TITRE_OPACITE_BANDEAU", "0.45"))
+
+LANGUE_PAR_DEFAUT = "fr"
+LANGUES_DISPONIBLES = ("fr", "es")
+
+# Nom à afficher et consigne de registre (vouvoiement / usted), données au modèle de
+# script pour chaque langue (PLAN Phase 3). Le débit de parole (MOTS_PAR_SECONDE) reste
+# le même pour les deux langues : calibré sur des mesures réelles en français, repris
+# provisoirement pour l'espagnol faute de mesure réelle équivalente — à recalibrer après
+# un premier test réel en espagnol (même principe que la Phase 2, débit réel mesuré).
+LANGUES = {
+    "fr": {
+        "nom": "français",
+        "consigne_registre": "en vouvoiement (« vous »), de façon cohérente sur tout le script",
+    },
+    "es": {
+        "nom": "espagnol d'Espagne (es-ES)",
+        "consigne_registre": "en « usted », de forma coherente en todo el guion",
+    },
+}
 
 
 def tolerance_duree_secondes(duree_visee: float) -> float:
@@ -34,9 +60,15 @@ def tolerance_duree_secondes(duree_visee: float) -> float:
     return max(5.0, duree_visee * 0.10)
 
 
-def budget_mots(duree_visee: float) -> int:
-    """Budget de mots total pour le texte des plans, donné au modèle dès le premier essai."""
-    return round(duree_visee * MOTS_PAR_SECONDE)
+def mots_par_seconde(langue: str = LANGUE_PAR_DEFAUT) -> float:
+    """Débit de parole par langue — voir MOTS_PAR_SECONDE_PAR_LANGUE ci-dessus."""
+    return MOTS_PAR_SECONDE_PAR_LANGUE[langue]
+
+
+def budget_mots(duree_visee: float, langue: str = LANGUE_PAR_DEFAUT) -> int:
+    """Budget de mots total pour le texte des plans, donné au modèle dès le premier essai,
+    déduit du débit de parole de la langue demandée."""
+    return round(duree_visee * mots_par_seconde(langue))
 
 
 def nb_plans_max(duree_visee: float) -> int:
@@ -60,10 +92,10 @@ def nb_plans_pour_mots(nb_mots: int) -> int:
     return max(1, round(nb_mots / moyenne_mots_par_plan))
 
 
-def nb_plans_cible(duree_visee: float) -> int:
+def nb_plans_cible(duree_visee: float, langue: str = LANGUE_PAR_DEFAUT) -> int:
     """Nombre de plans précis déduit du budget de mots et d'une taille de plan cible
-    (repère vérifié : 60s ≈ 180 mots, soit 8 plans de 20-25 mots)."""
-    return nb_plans_pour_mots(budget_mots(duree_visee))
+    (repère vérifié : 60s ≈ 180 mots, soit 8 plans de 20-25 mots, en français)."""
+    return nb_plans_pour_mots(budget_mots(duree_visee, langue))
 
 
 # Constantes du calcul de max_tokens (voir max_tokens_script ci-dessous). L'ajout des
@@ -76,10 +108,10 @@ MARGE_MAX_TOKENS = 1.3  # 30 % de marge de sécurité
 MAX_TOKENS_PLANCHER = 600  # jamais en dessous de la valeur qui fonctionnait pour 15-30s
 
 
-def max_tokens_script(duree_visee: float) -> int:
+def max_tokens_script(duree_visee: float, langue: str = LANGUE_PAR_DEFAUT) -> int:
     """max_tokens calculé à partir de la durée visée, avec une marge pour les lignes
     VISUEL — remplace l'ancien plafond fixe de 600 tokens, indépendant de la durée."""
-    mots_texte = budget_mots(duree_visee)
+    mots_texte = budget_mots(duree_visee, langue)
     mots_visuel = nb_plans_max(duree_visee) * MOTS_VISUEL_PAR_PLAN
     tokens_contenu = (mots_texte + mots_visuel) * TOKENS_PAR_MOT
     tokens_formatage = nb_plans_max(duree_visee) * TOKENS_FORMATAGE_PAR_PLAN

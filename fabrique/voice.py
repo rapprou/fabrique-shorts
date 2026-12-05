@@ -10,7 +10,6 @@ from fabrique.logs import FournisseurError
 from fabrique.script import Plan
 
 API_URL = "https://texttospeech.googleapis.com/v1/text:synthesize"
-LANGUE_PAR_DEFAUT = "fr-FR"
 
 
 @dataclass(frozen=True)
@@ -19,17 +18,54 @@ class Voix:
     genre: str
 
 
-VOIX_DISPONIBLES: list[Voix] = [
+# Voix françaises inchangées depuis la Phase 1/2. Voix espagnoles (es-ES) confirmées par
+# un appel réel à voices:list (métadonnées seulement) : seules E, F, G et H existent en
+# catégorie Standard pour es-ES (pas de A-D, malgré ce qu'indiquent certaines pages de
+# documentation) — 2 hommes (E, G) et 2 femmes (F, H).
+VOIX_FR: list[Voix] = [
     Voix(nom="fr-FR-Standard-A", genre="femme"),
     Voix(nom="fr-FR-Standard-B", genre="homme"),
     Voix(nom="fr-FR-Standard-C", genre="femme"),
     Voix(nom="fr-FR-Standard-D", genre="homme"),
 ]
-VOIX_PAR_DEFAUT = VOIX_DISPONIBLES[0].nom
+VOIX_ES: list[Voix] = [
+    Voix(nom="es-ES-Standard-E", genre="homme"),
+    Voix(nom="es-ES-Standard-F", genre="femme"),
+    Voix(nom="es-ES-Standard-G", genre="homme"),
+    Voix(nom="es-ES-Standard-H", genre="femme"),
+]
+VOIX_PAR_LANGUE: dict[str, list[Voix]] = {"fr": VOIX_FR, "es": VOIX_ES}
+VOIX_PAR_DEFAUT_PAR_LANGUE: dict[str, str] = {"fr": VOIX_FR[0].nom, "es": VOIX_ES[0].nom}
+VOIX_PAR_DEFAUT = VOIX_PAR_DEFAUT_PAR_LANGUE[config.LANGUE_PAR_DEFAUT]
 
 
-def lister_voix() -> list[Voix]:
-    return VOIX_DISPONIBLES
+class LangueVoixIncoherenteError(Exception):
+    """La voix demandée ne correspond pas à la langue demandée (PLAN Phase 3, P3-C4) —
+    levée avant tout appel fournisseur, jamais après."""
+
+
+def lister_voix(langue: str = config.LANGUE_PAR_DEFAUT) -> list[Voix]:
+    return VOIX_PAR_LANGUE[langue]
+
+
+def voix_par_defaut(langue: str) -> str:
+    return VOIX_PAR_DEFAUT_PAR_LANGUE[langue]
+
+
+def _code_langue_depuis_voix(voix: str) -> str:
+    # Convention Google : "<languageCode>-<famille>-<identifiant>", ex.
+    # "fr-FR-Standard-A" -> "fr-FR", "es-ES-Standard-E" -> "es-ES".
+    morceaux = voix.split("-")
+    return "-".join(morceaux[:2])
+
+
+def valider_coherence_langue_voix(langue: str, voix: str) -> None:
+    code_attendu = {"fr": "fr-FR", "es": "es-ES"}[langue]
+    if _code_langue_depuis_voix(voix) != code_attendu:
+        raise LangueVoixIncoherenteError(
+            f"La voix « {voix} » ne correspond pas à la langue demandée ({langue}) — "
+            f"attendu un nom de voix commençant par « {code_attendu}- »."
+        )
 
 
 def _appeler_google_tts(texte: str, voix: str) -> bytes:
@@ -38,7 +74,7 @@ def _appeler_google_tts(texte: str, voix: str) -> bytes:
 
     payload = {
         "input": {"text": texte},
-        "voice": {"languageCode": LANGUE_PAR_DEFAUT, "name": voix},
+        "voice": {"languageCode": _code_langue_depuis_voix(voix), "name": voix},
         "audioConfig": {"audioEncoding": "MP3"},
     }
     try:

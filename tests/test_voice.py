@@ -7,10 +7,13 @@ from fabrique.logs import FournisseurError
 from fabrique.script import Plan
 from fabrique.voice import (
     VOIX_PAR_DEFAUT,
+    LangueVoixIncoherenteError,
     duree_audio,
     generer_voix,
     generer_voix_pour_plans,
     lister_voix,
+    valider_coherence_langue_voix,
+    voix_par_defaut,
 )
 
 
@@ -73,6 +76,69 @@ def test_lister_voix_retourne_une_liste_courte_et_non_vide():
     noms = [v.nom for v in voix]
     assert VOIX_PAR_DEFAUT in noms
     assert all(v.genre in ("femme", "homme") for v in voix)
+
+
+def test_lister_voix_sans_argument_ne_retourne_que_le_francais():
+    noms = [v.nom for v in lister_voix()]
+    assert all(nom.startswith("fr-FR-") for nom in noms)
+
+
+def test_lister_voix_fr_filtre_explicitement_sur_le_francais():
+    noms = [v.nom for v in lister_voix("fr")]
+    assert all(nom.startswith("fr-FR-") for nom in noms)
+    assert len(noms) == 4
+
+
+def test_lister_voix_es_ne_retourne_que_l_espagnol():
+    voix = lister_voix("es")
+    noms = [v.nom for v in voix]
+    assert all(nom.startswith("es-ES-") for nom in noms)
+    # 2 hommes et 2 femmes, confirmé par l'appel réel à voices:list (E, F, G, H).
+    assert len(noms) == 4
+    assert sum(1 for v in voix if v.genre == "homme") == 2
+    assert sum(1 for v in voix if v.genre == "femme") == 2
+
+
+def test_voix_par_defaut_fr_inchangee():
+    assert voix_par_defaut("fr") == VOIX_PAR_DEFAUT
+
+
+def test_voix_par_defaut_es_est_la_premiere_voix_homme():
+    assert voix_par_defaut("es") == "es-ES-Standard-E"
+
+
+def test_valider_coherence_langue_voix_accepte_une_voix_coherente():
+    valider_coherence_langue_voix("fr", "fr-FR-Standard-B")
+    valider_coherence_langue_voix("es", "es-ES-Standard-F")
+
+
+def test_valider_coherence_langue_voix_refuse_une_voix_incoherente():
+    with pytest.raises(LangueVoixIncoherenteError) as exc_info:
+        valider_coherence_langue_voix("es", "fr-FR-Standard-A")
+    assert "fr-FR-Standard-A" in str(exc_info.value)
+    assert "es" in str(exc_info.value)
+
+
+@patch("fabrique.voice.config.GOOGLE_TTS_API_KEY", "fausse-cle")
+@patch("fabrique.voice.requests.post")
+def test_appel_google_tts_derive_le_languagecode_depuis_la_voix_francaise(requests_post, tmp_path):
+    requests_post.return_value = _fausse_reponse_http(base64.b64encode(b"audio").decode())
+
+    generer_voix("Bonjour", tmp_path / "v.mp3", voix="fr-FR-Standard-B")
+
+    _, kwargs = requests_post.call_args
+    assert kwargs["json"]["voice"]["languageCode"] == "fr-FR"
+
+
+@patch("fabrique.voice.config.GOOGLE_TTS_API_KEY", "fausse-cle")
+@patch("fabrique.voice.requests.post")
+def test_appel_google_tts_derive_le_languagecode_depuis_la_voix_espagnole(requests_post, tmp_path):
+    requests_post.return_value = _fausse_reponse_http(base64.b64encode(b"audio").decode())
+
+    generer_voix("Hola", tmp_path / "v.mp3", voix="es-ES-Standard-E")
+
+    _, kwargs = requests_post.call_args
+    assert kwargs["json"]["voice"]["languageCode"] == "es-ES"
 
 
 @patch("fabrique.voice.config.GOOGLE_TTS_API_KEY", "fausse-cle")

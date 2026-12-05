@@ -8,7 +8,7 @@ Décisions durables qui s'appliquent à toutes les phases :
 
 - **Fournisseurs externes** : chaque fournisseur (script, voix, images) est retenu après vérification de son prix et de ses droits d'usage commercial dans sa documentation officielle. Cette vérification est consignée dans un document de référence du projet avant toute intégration.
 - **Fournisseurs configurables** : dès son intégration, chaque fournisseur est sélectionné par un réglage de configuration — même quand une seule option existe au départ — afin de pouvoir en changer sans toucher au reste du parcours.
-- **Dossier de travail** : un dossier par vidéo, nommé d'après la date et le sujet, contenant script, voix, images, musique retenue et vidéo finale. Structure fixe dès la phase 1, réutilisée par la logique de reprise en phase 4.
+- **Dossier de travail** : un dossier par vidéo, nommé d'après la date et le sujet, contenant script, voix, images, musique retenue et vidéo finale. Structure fixe dès la phase 1, réutilisée par la logique de reprise en phase 5.
 - **Format vidéo** : vertical 9:16, sous-titres incrustés obligatoires sur toute la durée — invariant dès la première vidéo produite, jamais une option.
 - **Point d'arrêt unique pour le script** : le script est le seul moment d'interruption sur le texte (valider / réécrire / abandonner) ; aucune génération de voix ou d'image n'a lieu avant validation.
 - **Sécurité des images** : le modèle d'images ne reçoit jamais la narration d'un plan, seulement une description visuelle dédiée — formes géométriques simples, pictogrammes abstraits et blocs de couleur, jamais un mot, un visage ou un avatar à faire figurer — produite par le modèle de script et validée en même temps que le texte. Les consignes (script comme image) sont toujours formulées en positif : ce qui est indésirable n'est jamais nommé, même pour l'exclure. Le filtre de sécurité du fournisseur est toujours forcé, jamais laissé à une valeur par défaut implicite, et une image signalée n'est jamais utilisée. Chaque image est ensuite montrée et doit être explicitement acceptée avant l'assemblage — second point d'arrêt, distinct de celui du script. Une image refusée est régénérée (même filtre, même validation), au plus 2 fois pour ce plan, avant d'abandonner toute la production.
@@ -95,13 +95,23 @@ Une fois le script validé, la voix est générée et sa durée réelle mesurée
 
 ### Ce qu'on livre
 
-Un réglage de langue (français par défaut, espagnol en option) détermine la langue du script généré et celle de la voix synthétisée.
+Un réglage `--langue` (français par défaut, espagnol d'Espagne — `es-ES` — en option) détermine la langue du script généré et celle de la voix synthétisée. La voix par défaut en espagnol est la première voix homme `es-ES-Standard` renvoyée par Google Cloud TTS ; le comportement et la voix par défaut en français restent inchangés. `--lister-voix` est filtrée par `--langue` (français si non précisée), au lieu de mélanger les voix des deux langues. Le script est rédigé en vouvoiement (français) ou en forme `usted` (espagnol) de façon cohérente sur toute sa durée, chaque fois qu'il s'adresse au spectateur — un réglage de registre, pas encore une option exposée à l'utilisateur. Les règles de sécurité des images (gabarit positif, filtre forcé, validation humaine) restent strictement identiques, indépendantes de la langue du script.
+
+Le débit de parole utilisé pour l'estimation de durée avant validation (P2-C6) reste `MOTS_PAR_SECONDE = 3,0 mots/s` pour les deux langues : cette valeur est calibrée sur des mesures réelles en français (voir `config.py`) mais seulement reprise provisoirement pour l'espagnol, faute de mesure réelle équivalente — à recalibrer après un premier test réel en espagnol, selon le même principe que la Phase 2 (débit réel mesuré, voir invariants Phase 2).
 
 ### Critères d'acceptation
 
 - [ ] **P3-C1** : l'utilisateur lance une production en espagnol, le script affiché pour validation est rédigé en espagnol.
 - [ ] **P3-C2** : l'utilisateur lance une production en espagnol, la voix off de la vidéo produite est en espagnol.
 - [ ] **P3-C3** : l'utilisateur lance une production sans préciser de langue, le script et la voix restent en français.
+- [ ] **P3-C4** : l'utilisateur demande une voix qui ne correspond pas à la langue demandée (ex. une voix `fr-FR` avec `--langue es`), la production est refusée avec un message clair, avant tout appel payant à un fournisseur.
+
+### Invariants
+
+- Le script est rédigé en vouvoiement (français) ou en forme `usted` (espagnol) de façon cohérente sur toute sa durée.
+- Les règles de sécurité des images (gabarit positif, filtre de sécurité forcé, validation humaine obligatoire) s'appliquent à l'identique, quelle que soit la langue du script.
+- La cohérence entre la langue demandée et la voix demandée est vérifiée avant tout appel fournisseur payant (script, voix ou images) ; une incohérence arrête la production immédiatement.
+- Le débit de parole utilisé pour l'espagnol est une valeur provisoire explicitement documentée comme telle, jusqu'à sa recalibration sur une mesure réelle.
 
 ## Bloquée par
 
@@ -109,7 +119,37 @@ Un réglage de langue (français par défaut, espagnol en option) détermine la 
 
 ---
 
-## Phase 4 : Dossier de travail, reprise et remplacement manuel
+## Phase 4 : Mise en page image/sous-titre sans chevauchement
+
+**User stories** : aucune dans `docs/PRD.md` actuel — retenu suite au retour de recette sur la lisibilité des sous-titres.
+
+> Constat (recette réelle) : le bandeau de sous-titre, positionné en bas de l'image, recouvre le dessin quand le sujet du visuel occupe lui aussi le bas du cadre — le sujet devient illisible. Avancée avant les phases suivantes du fait de l'impact direct sur la lisibilité de toute vidéo produite. Absorbe et remplace le découpage en segments de 2 lignes initialement prévu dans l'ancienne « Phase 7 » (devenue Phase 8, recentrée sur la position réglable et les styles réutilisables, voir plus bas).
+
+### Ce qu'on livre
+
+L'image occupe une zone haute réservée de la vidéo et le sous-titre une zone basse réservée ; les deux zones ne se chevauchent jamais, quel que soit le sujet du visuel. Le sujet de l'image n'est jamais rogné pour faire de la place au sous-titre — c'est la zone réservée qui est dimensionnée en conséquence, pas le cadrage du visuel. Aucun sous-titre n'excède 2 lignes : les phrases longues d'un plan sont découpées en plusieurs sous-titres successifs d'au plus 2 lignes chacun, qui s'enchaînent dans le temps pendant la durée du plan, au lieu d'un seul bloc de texte affiché en continu du début à la fin du plan.
+
+### Critères d'acceptation
+
+- [ ] **P4-C1** : l'utilisateur produit une vidéo dont le sujet du visuel occupe le bas de l'image, le sous-titre affiché ne recouvre à aucun moment ce sujet.
+- [ ] **P4-C2** : pour un plan dont le texte dépasse 2 lignes, la vidéo produite affiche plusieurs sous-titres successifs d'au plus 2 lignes chacun, au lieu d'un seul bloc.
+- [ ] **P4-C3** : pour un plan dont le texte tient en 2 lignes ou moins, un seul sous-titre s'affiche sur toute la durée du plan, dans sa zone réservée.
+- [ ] **P4-C4** : sur la durée d'un plan découpé en plusieurs sous-titres, l'ensemble du texte du plan reste lisible en totalité au fil du temps (aucune portion n'est sautée ni répétée).
+- [ ] **P4-C5** : pour n'importe quel sujet de visuel, le fichier vidéo produit ne rogne jamais ce sujet pour faire de la place au bandeau de sous-titre.
+
+### Invariants
+
+- Aucun sous-titre n'excède 2 lignes.
+- La zone réservée à l'image et la zone réservée au sous-titre ne se chevauchent jamais.
+- Le sujet du visuel n'est jamais rogné pour la mise en page du sous-titre.
+
+## Bloquée par
+
+- Phase 3.
+
+---
+
+## Phase 5 : Dossier de travail, reprise et remplacement manuel
 
 **User stories** : 14, 15 (extension), 16, 25, 26
 
@@ -119,11 +159,11 @@ Relancer la production sur un sujet déjà commencé reprend le parcours inachev
 
 ### Critères d'acceptation
 
-- [ ] **P4-C1** : l'utilisateur relance la même commande après une interruption en cours de production (script et voix déjà produits, images manquantes), il voit la production reprendre sans régénérer le script ni la voix déjà produits.
-- [ ] **P4-C2** : l'utilisateur supprime un fichier image du dossier de travail et relance, seule cette image est régénérée.
-- [ ] **P4-C3** : l'utilisateur relance une production déjà terminée sans rien changer, aucun fichier n'est régénéré et la vidéo existante n'est pas modifiée.
-- [ ] **P4-C4** : l'utilisateur relance une production inachevée en demandant une voix, une durée ou une langue différente de celle du dossier existant, il voit un message listant ce qui va être régénéré avant de pouvoir confirmer.
-- [ ] **P4-C5** : l'utilisateur refuse la confirmation de régénération, aucun fichier n'est modifié ni aucun fournisseur appelé.
+- [ ] **P5-C1** : l'utilisateur relance la même commande après une interruption en cours de production (script et voix déjà produits, images manquantes), il voit la production reprendre sans régénérer le script ni la voix déjà produits.
+- [ ] **P5-C2** : l'utilisateur supprime un fichier image du dossier de travail et relance, seule cette image est régénérée.
+- [ ] **P5-C3** : l'utilisateur relance une production déjà terminée sans rien changer, aucun fichier n'est régénéré et la vidéo existante n'est pas modifiée.
+- [ ] **P5-C4** : l'utilisateur relance une production inachevée en demandant une voix, une durée ou une langue différente de celle du dossier existant, il voit un message listant ce qui va être régénéré avant de pouvoir confirmer.
+- [ ] **P5-C5** : l'utilisateur refuse la confirmation de régénération, aucun fichier n'est modifié ni aucun fournisseur appelé.
 
 ### Invariants
 
@@ -131,33 +171,33 @@ Relancer la production sur un sujet déjà commencé reprend le parcours inachev
 
 ## Bloquée par
 
-- Phase 3.
+- Phase 4.
 
 ---
 
-## Phase 5 : Coût affiché et erreurs explicites
+## Phase 6 : Coût affiché et erreurs explicites
 
 **User stories** : 18, 19, 20, 21
 
 ### Ce qu'on livre
 
-À la fin d'une production aboutie, le coût facturé par les fournisseurs est affiché. Une clé d'accès manquante, un sujet vide ou trop vague, ou une panne / un quota épuisé d'un fournisseur produisent chacun un message explicite et un arrêt propre, sans dépense superflue, et laissent le dossier de travail exploitable par la reprise de la phase 4.
+À la fin d'une production aboutie, le coût facturé par les fournisseurs est affiché. Une clé d'accès manquante, un sujet vide ou trop vague, ou une panne / un quota épuisé d'un fournisseur produisent chacun un message explicite et un arrêt propre, sans dépense superflue, et laissent le dossier de travail exploitable par la reprise de la phase 5.
 
 ### Critères d'acceptation
 
-- [ ] **P5-C1** : une production aboutie affiche à la fin le coût total facturé par les fournisseurs pour cette vidéo.
-- [ ] **P5-C2** : l'utilisateur lance l'outil avec une clé d'accès manquante, il voit un message nommant le réglage manquant et la production s'arrête avant tout appel de fournisseur.
-- [ ] **P5-C3** : l'utilisateur lance l'outil avec un sujet vide, il voit un message de refus et aucune production ne démarre.
-- [ ] **P5-C4** : l'utilisateur lance l'outil avec un sujet jugé trop vague, il voit un message de refus expliquant le problème plutôt qu'un script produit quand même.
-- [ ] **P5-C5** : un fournisseur retourne une panne ou un quota épuisé en cours de production, l'utilisateur voit un message distinguant explicitement les deux cas, la production s'arrête proprement et le dossier de travail reste en l'état pour une reprise.
+- [ ] **P6-C1** : une production aboutie affiche à la fin le coût total facturé par les fournisseurs pour cette vidéo.
+- [ ] **P6-C2** : l'utilisateur lance l'outil avec une clé d'accès manquante, il voit un message nommant le réglage manquant et la production s'arrête avant tout appel de fournisseur.
+- [ ] **P6-C3** : l'utilisateur lance l'outil avec un sujet vide, il voit un message de refus et aucune production ne démarre.
+- [ ] **P6-C4** : l'utilisateur lance l'outil avec un sujet jugé trop vague, il voit un message de refus expliquant le problème plutôt qu'un script produit quand même.
+- [ ] **P6-C5** : un fournisseur retourne une panne ou un quota épuisé en cours de production, l'utilisateur voit un message distinguant explicitement les deux cas, la production s'arrête proprement et le dossier de travail reste en l'état pour une reprise.
 
 ## Bloquée par
 
-- Phase 4.
+- Phase 5.
 
 ---
 
-## Phase 6 : Remplacement de fournisseur par configuration
+## Phase 7 : Remplacement de fournisseur par configuration
 
 **User stories** : 22
 
@@ -167,42 +207,39 @@ Le fournisseur de script, de voix ou d'images peut être changé par un réglage
 
 ### Critères d'acceptation
 
-- [ ] **P6-C1** : l'utilisateur change le réglage du fournisseur d'images en configuration puis lance une production, les images produites proviennent du nouveau fournisseur sans aucune autre modification du parcours.
-- [ ] **P6-C2** : l'utilisateur restaure le réglage initial, une nouvelle production utilise de nouveau le fournisseur d'origine.
-
-## Bloquée par
-
-- Phase 5.
-
----
-
-## Phase 7 : Sous-titres — position réglable et découpage en segments
-
-**User stories** : aucune dans `docs/PRD.md` actuel — retenu suite au retour de recette sur la lisibilité des sous-titres (Phase 1).
-
-> Confirmation (test réel du 2026-12-05, Phase 2, 60 s) : la vidéo produite a montré des sous-titres dépassant 2 lignes à l'écran pour les plans au texte long. Confirme la nécessité du découpage en segments de cette phase (P7-C3 à P7-C5) ; pas de régression bloquante sur les critères déjà livrés.
-
-### Ce qu'on livre
-
-La position verticale du bandeau de sous-titres devient un réglage par vidéo (et non plus seulement une valeur par défaut globale), modifiable au lancement. Les phrases longues d'un plan sont découpées en plusieurs sous-titres successifs d'au plus 2 lignes chacun, qui s'enchaînent dans le temps pendant la durée du plan, au lieu d'un seul bloc de texte affiché en continu du début à la fin du plan. Le style du sous-titre (police, taille de texte, couleur, apparence du bandeau) est regroupé en styles réutilisables, choisis par l'utilisateur à chaque vidéo plutôt que fixés en dur.
-
-### Critères d'acceptation
-
-- [ ] **P7-C1** : l'utilisateur lance une production en précisant une position de sous-titres différente de la valeur par défaut, le bandeau apparaît à la position demandée dans la vidéo produite.
-- [ ] **P7-C2** : l'utilisateur lance une production sans préciser de position, le comportement reste celui des phases précédentes (marge basse par défaut).
-- [ ] **P7-C3** : pour un plan dont le texte dépasse 2 lignes, la vidéo produite affiche plusieurs sous-titres successifs d'au plus 2 lignes chacun, au lieu d'un seul bloc.
-- [ ] **P7-C4** : pour un plan dont le texte tient en 2 lignes ou moins, un seul sous-titre s'affiche sur toute la durée du plan, comme avant.
-- [ ] **P7-C5** : sur la durée d'un plan découpé en plusieurs sous-titres, l'ensemble du texte du plan reste lisible en totalité au fil du temps (aucune portion n'est sautée ni répétée).
-- [ ] **P7-C6** : l'utilisateur consulte la liste des styles de sous-titres disponibles, il voit une liste courte et lisible de styles nommés.
-- [ ] **P7-C7** : l'utilisateur choisit un style différent du style par défaut, la vidéo produite porte visiblement la police, la taille, la couleur et l'apparence de bandeau de ce style.
-
-### Invariants
-
-- Aucun sous-titre n'excède 2 lignes.
+- [ ] **P7-C1** : l'utilisateur change le réglage du fournisseur d'images en configuration puis lance une production, les images produites proviennent du nouveau fournisseur sans aucune autre modification du parcours.
+- [ ] **P7-C2** : l'utilisateur restaure le réglage initial, une nouvelle production utilise de nouveau le fournisseur d'origine.
 
 ## Bloquée par
 
 - Phase 6.
+
+---
+
+## Phase 8 : Sous-titres — position réglable et styles réutilisables
+
+**User stories** : aucune dans `docs/PRD.md` actuel — retenu suite au retour de recette sur la lisibilité des sous-titres (Phase 1).
+
+> Le découpage en segments de 2 lignes et la séparation image/sous-titre (test réel du 2026-12-05, 60 s) sont désormais couverts par la Phase 4. Cette phase ajoute la position réglable et les styles réutilisables, par-dessus la séparation de zones déjà livrée en Phase 4.
+
+### Ce qu'on livre
+
+La position verticale du bandeau de sous-titres devient un réglage par vidéo (et non plus seulement une valeur par défaut globale), modifiable au lancement. Le style du sous-titre (police, taille de texte, couleur, apparence du bandeau) est regroupé en styles réutilisables, choisis par l'utilisateur à chaque vidéo plutôt que fixés en dur.
+
+### Critères d'acceptation
+
+- [ ] **P8-C1** : l'utilisateur lance une production en précisant une position de sous-titres différente de la valeur par défaut, le bandeau apparaît à la position demandée dans la vidéo produite.
+- [ ] **P8-C2** : l'utilisateur lance une production sans préciser de position, le comportement reste celui des phases précédentes (marge basse par défaut).
+- [ ] **P8-C3** : l'utilisateur consulte la liste des styles de sous-titres disponibles, il voit une liste courte et lisible de styles nommés.
+- [ ] **P8-C4** : l'utilisateur choisit un style différent du style par défaut, la vidéo produite porte visiblement la police, la taille, la couleur et l'apparence de bandeau de ce style.
+
+### Invariants
+
+- Aucun sous-titre n'excède 2 lignes (hérité de la Phase 4).
+
+## Bloquée par
+
+- Phase 7.
 
 ---
 

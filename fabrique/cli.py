@@ -18,7 +18,14 @@ from fabrique.script import (
     sauvegarder_script,
 )
 from fabrique.video import assembler_video
-from fabrique.voice import VOIX_PAR_DEFAUT, duree_audio, generer_voix_pour_plans, lister_voix
+from fabrique.voice import (
+    LangueVoixIncoherenteError,
+    duree_audio,
+    generer_voix_pour_plans,
+    lister_voix,
+    valider_coherence_langue_voix,
+    voix_par_defaut,
+)
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -30,13 +37,23 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default=config.DUREE_VISEE_SECONDES,
         help=f"Durée visée en secondes (entre {config.DUREE_MIN_SECONDES} et {config.DUREE_MAX_SECONDES}).",
     )
-    parser.add_argument("--voix", default=VOIX_PAR_DEFAUT, help="Nom de la voix à utiliser.")
+    parser.add_argument(
+        "--langue",
+        choices=config.LANGUES_DISPONIBLES,
+        default=config.LANGUE_PAR_DEFAUT,
+        help="Langue du script et de la voix (fr par défaut, es pour l'espagnol d'Espagne).",
+    )
+    parser.add_argument(
+        "--voix", default=None, help="Nom de la voix à utiliser (par défaut : la voix par défaut de la langue choisie)."
+    )
     parser.add_argument(
         "--lister-voix", action="store_true", help="Affiche la liste des voix disponibles et quitte."
     )
     args = parser.parse_args(argv)
     if not args.lister_voix and not args.sujet:
         parser.error("--sujet est requis (sauf avec --lister-voix).")
+    if args.voix is None:
+        args.voix = voix_par_defaut(args.langue)
     return args
 
 
@@ -46,7 +63,13 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 MAX_REGENERATIONS_SCRIPT = 2
 
 
-def _script_fiable(generer_initial, sujet: str, duree: float, mots_par_seconde: float = config.MOTS_PAR_SECONDE):
+def _script_fiable(
+    generer_initial,
+    sujet: str,
+    duree: float,
+    mots_par_seconde: float = config.MOTS_PAR_SECONDE,
+    langue: str = config.LANGUE_PAR_DEFAUT,
+):
     """Génère un script en filtrant les réponses tronquées (jamais affichées à
     valider), et redemande si la durée estimée est hors tolérance, avant de montrer
     quoi que ce soit à l'utilisateur — au plus MAX_REGENERATIONS_SCRIPT régénérations.
@@ -67,7 +90,7 @@ def _script_fiable(generer_initial, sujet: str, duree: float, mots_par_seconde: 
     for tentative in range(MAX_REGENERATIONS_SCRIPT + 1):
         try:
             plans = generer_initial() if plans_precedents is None else corriger_script_mots(
-                sujet, plans_precedents, duree, mots_par_seconde
+                sujet, plans_precedents, duree, mots_par_seconde, langue
             )
         except ScriptTronqueError:
             plans_precedents = None
@@ -115,7 +138,12 @@ def _script_fiable(generer_initial, sujet: str, duree: float, mots_par_seconde: 
 
 
 def _valider_script(
-    plans, sujet: str, duree: float, avertissement: str | None = None, mots_par_seconde: float = config.MOTS_PAR_SECONDE
+    plans,
+    sujet: str,
+    duree: float,
+    avertissement: str | None = None,
+    mots_par_seconde: float = config.MOTS_PAR_SECONDE,
+    langue: str = config.LANGUE_PAR_DEFAUT,
 ):
     premier_tour = True
     while True:
@@ -128,19 +156,24 @@ def _valider_script(
             return plans
         if reponse == "a":
             return None
-        plans = reecrire_script(sujet, plans, duree)
+        plans = reecrire_script(sujet, plans, duree, langue)
 
 
-def _obtenir_script_valide(sujet: str, duree: float):
-    plans, avertissement = _script_fiable(lambda: generer_script(sujet, duree), sujet, duree)
-    return _valider_script(plans, sujet, duree, avertissement)
+def _obtenir_script_valide(sujet: str, duree: float, langue: str = config.LANGUE_PAR_DEFAUT):
+    # Débit de la langue demandée (pas le débit générique français) dès le premier essai
+    # et pour les régénérations silencieuses avant toute mesure de voix réelle.
+    debit = config.mots_par_seconde(langue)
+    plans, avertissement = _script_fiable(
+        lambda: generer_script(sujet, duree, langue), sujet, duree, mots_par_seconde=debit, langue=langue
+    )
+    return _valider_script(plans, sujet, duree, avertissement, mots_par_seconde=debit, langue=langue)
 
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
 
     if args.lister_voix:
-        for voix in lister_voix():
+        for voix in lister_voix(args.langue):
             print(f"{voix.nom} ({voix.genre})")
         return 0
 
@@ -159,7 +192,13 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     try:
-        plans = _obtenir_script_valide(sujet, duree_visee)
+        valider_coherence_langue_voix(args.langue, args.voix)
+    except LangueVoixIncoherenteError as exc:
+        print(f"Erreur — {exc}", file=sys.stderr)
+        return 1
+
+    try:
+        plans = _obtenir_script_valide(sujet, duree_visee, args.langue)
         if plans is None:
             print("Production abandonnée, aucun fichier n'a été produit.")
             return 0
@@ -183,12 +222,15 @@ def main(argv: list[str] | None = None) -> int:
                 f"(visée {duree_visee:.0f}s ± {tolerance:.1f}s) — correction du script..."
             )
             plans_corriges, avertissement = _script_fiable(
-                lambda: corriger_script_pour_duree(sujet, plans, duree_visee, duree_mesuree),
+                lambda: corriger_script_pour_duree(sujet, plans, duree_visee, duree_mesuree, args.langue),
                 sujet,
                 duree_visee,
                 mots_par_seconde=debit_mesure,
+                langue=args.langue,
             )
-            plans = _valider_script(plans_corriges, sujet, duree_visee, avertissement, mots_par_seconde=debit_mesure)
+            plans = _valider_script(
+                plans_corriges, sujet, duree_visee, avertissement, mots_par_seconde=debit_mesure, langue=args.langue
+            )
             if plans is None:
                 print("Production abandonnée, aucun fichier n'a été produit.")
                 return 0

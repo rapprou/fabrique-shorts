@@ -26,6 +26,26 @@ def test_lister_voix_affiche_la_liste_et_ne_requiert_pas_de_sujet(capsys):
     assert "fr-FR-Standard-A" in sortie
 
 
+def test_lister_voix_sans_langue_ne_montre_que_le_francais(capsys):
+    code = main(["--lister-voix"])
+    assert code == 0
+    sortie = capsys.readouterr().out
+    assert "es-ES" not in sortie
+
+
+def test_lister_voix_es_ne_montre_que_l_espagnol(capsys):
+    code = main(["--lister-voix", "--langue", "es"])
+    assert code == 0
+    sortie = capsys.readouterr().out
+    assert "es-ES-Standard-E" in sortie
+    assert "fr-FR" not in sortie
+
+
+def test_langue_invalide_retourne_erreur():
+    with pytest.raises(SystemExit):
+        parse_args(["--sujet", "les abeilles", "--langue", "de"])
+
+
 def test_duree_hors_bornes_retourne_erreur(capsys):
     code = main(["--sujet", "les abeilles", "--duree", "5"])
     assert code == 1
