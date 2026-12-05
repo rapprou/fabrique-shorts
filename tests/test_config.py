@@ -1,4 +1,4 @@
-from fabrique.config import budget_mots, nb_plans_max, tolerance_duree_secondes
+from fabrique.config import budget_mots, max_tokens_script, nb_plans_max, tolerance_duree_secondes
 
 
 def test_tolerance_plancher_5_secondes_pour_les_durees_courtes():
@@ -41,3 +41,19 @@ def test_nb_plans_max_60_secondes():
 
 def test_nb_plans_max_jamais_zero():
     assert nb_plans_max(1) == 1
+
+
+def test_max_tokens_script_plancher_600_pour_les_durees_courtes():
+    # 15s et 30s restaient sous le plancher historique de 600 (déjà éprouvé en réel).
+    assert max_tokens_script(15) == 600
+    assert max_tokens_script(30) == 600
+
+
+def test_max_tokens_script_augmente_nettement_pour_60_secondes():
+    # Avant ce correctif, max_tokens=600 tronquait les scripts de 60s (jusqu'à 15 plans,
+    # texte + visuels). Le nouveau calcul doit dépasser largement ce plancher.
+    assert max_tokens_script(60) > 900
+
+
+def test_max_tokens_script_croit_avec_la_duree():
+    assert max_tokens_script(60) > max_tokens_script(45) > max_tokens_script(30)

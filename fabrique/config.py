@@ -42,3 +42,23 @@ def budget_mots(duree_visee: float) -> int:
 def nb_plans_max(duree_visee: float) -> int:
     """Nombre maximum de plans, à raison d'environ un plan toutes les SECONDES_PAR_PLAN secondes."""
     return max(1, int(duree_visee // SECONDES_PAR_PLAN))
+
+
+# Constantes du calcul de max_tokens (voir max_tokens_script ci-dessous). L'ajout des
+# lignes VISUEL a doublé le contenu à produire par plan sans que max_tokens suive : un
+# script de 60s (jusqu'à 15 plans) tronquait en pleine phrase avec l'ancien plafond fixe.
+MOTS_VISUEL_PAR_PLAN = 15  # gabarit large pour "une phrase" de description visuelle
+TOKENS_PAR_MOT = 1.5  # estimation haute pour du français (évite de sous-provisionner)
+TOKENS_FORMATAGE_PAR_PLAN = 8  # "PLAN n: ", "VISUEL n: ", retours à la ligne
+MARGE_MAX_TOKENS = 1.3  # 30 % de marge de sécurité
+MAX_TOKENS_PLANCHER = 600  # jamais en dessous de la valeur qui fonctionnait pour 15-30s
+
+
+def max_tokens_script(duree_visee: float) -> int:
+    """max_tokens calculé à partir de la durée visée, avec une marge pour les lignes
+    VISUEL — remplace l'ancien plafond fixe de 600 tokens, indépendant de la durée."""
+    mots_texte = budget_mots(duree_visee)
+    mots_visuel = nb_plans_max(duree_visee) * MOTS_VISUEL_PAR_PLAN
+    tokens_contenu = (mots_texte + mots_visuel) * TOKENS_PAR_MOT
+    tokens_formatage = nb_plans_max(duree_visee) * TOKENS_FORMATAGE_PAR_PLAN
+    return max(MAX_TOKENS_PLANCHER, round((tokens_contenu + tokens_formatage) * MARGE_MAX_TOKENS))
