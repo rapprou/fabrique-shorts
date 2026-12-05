@@ -280,24 +280,54 @@ def test_estimer_duree_secondes_ignore_le_texte_du_visuel():
     assert estimer_duree_secondes(plans) == 2.0
 
 
+def test_estimer_duree_secondes_accepte_un_debit_mesure_different_du_debit_generique():
+    plans = [Plan(numero=1, texte="un deux trois quatre")]  # 4 mots
+    # Débit réel mesuré pour cette production : 2 mots/s (au lieu du débit générique 3.0).
+    assert estimer_duree_secondes(plans, mots_par_seconde=2.0) == 2.0
+
+
 @patch("fabrique.script.config.ANTHROPIC_API_KEY", "fausse-cle")
 @patch("fabrique.script.Anthropic")
-def test_corriger_script_pour_duree_indique_l_ecart_mesure(anthropic_cls):
+def test_corriger_script_pour_duree_vise_un_nombre_de_mots_deduit_du_debit_reel_mesure(anthropic_cls):
     autre_texte = "PLAN 1: Version plus courte.\nVISUEL 1: Un bloc orange."
     anthropic_cls.return_value.messages.create.return_value = _fausse_reponse(_bloc_text(autre_texte))
 
-    plans_precedents = [Plan(numero=1, texte="ancien texte trop long")]
-    nouveaux_plans = corriger_script_pour_duree("les abeilles", plans_precedents, duree_visee=30, duree_mesuree=42.3)
+    # 50 mots mesurés en 25s -> débit réel 2 mots/s pour CETTE voix (plus lent que le
+    # débit générique MOTS_PAR_SECONDE=3.0). Pour une cible de 30s, le nombre de mots visé
+    # doit suivre ce débit réel (30 * 2 = 60 mots), pas le débit générique (qui donnerait
+    # budget_mots(30) = 90 mots, bien trop pour cette voix).
+    texte_50_mots = " ".join(["mot"] * 50)
+    plans_precedents = [Plan(numero=1, texte=texte_50_mots, visuel="Un bloc bleu.")]
+    nouveaux_plans = corriger_script_pour_duree("les abeilles", plans_precedents, duree_visee=30, duree_mesuree=25.0)
 
     assert nouveaux_plans[0].texte == "Version plus courte."
     _, kwargs = anthropic_cls.return_value.messages.create.call_args
     consigne = kwargs["messages"][0]["content"]
-    assert "42.3" in consigne
-    assert "30" in consigne
-    # "ancien texte trop long" = 4 mots ; la consigne doit donner le compte actuel ET le
-    # compte visé (budget_mots(30) = 90), pas seulement "raccourcis".
-    assert "4 mots" in consigne
-    assert "90" in consigne
+    assert "50 mots" in consigne
+    assert "25.0" in consigne
+    assert "60 mots" in consigne
+    assert "90 mots" not in consigne
+
+
+@patch("fabrique.script.config.ANTHROPIC_API_KEY", "fausse-cle")
+@patch("fabrique.script.Anthropic")
+def test_corriger_script_pour_duree_reproduit_le_cas_reel_51_7s_mesurees_pour_60s_visees(anthropic_cls):
+    autre_texte = "PLAN 1: Version plus longue.\nVISUEL 1: Un bloc orange."
+    anthropic_cls.return_value.messages.create.return_value = _fausse_reponse(_bloc_text(autre_texte))
+
+    # Cas réel rapporté : 174 mots mesurés à 51,7s pour une cible de 60s. Débit réel =
+    # 174/51.7 ≈ 3,366 mots/s (plus rapide que MOTS_PAR_SECONDE=3.0). Au débit réel, viser
+    # 60s demande ~202 mots, soit ~16 % de plus que les 174 mots actuels — pas les ~6 mots
+    # que donnerait l'ancien calcul au débit générique (budget_mots(60) = 180).
+    texte_174_mots = " ".join(["mot"] * 174)
+    plans_precedents = [Plan(numero=1, texte=texte_174_mots, visuel="Un bloc bleu.")]
+    corriger_script_pour_duree("les abeilles", plans_precedents, duree_visee=60, duree_mesuree=51.7)
+
+    _, kwargs = anthropic_cls.return_value.messages.create.call_args
+    consigne = kwargs["messages"][0]["content"]
+    assert "174 mots" in consigne
+    assert "202 mots" in consigne
+    assert "ajoute environ 28 mots" in consigne  # 202-174=28, soit ~16 % de 174
 
 
 @patch("fabrique.script.config.ANTHROPIC_API_KEY", "fausse-cle")

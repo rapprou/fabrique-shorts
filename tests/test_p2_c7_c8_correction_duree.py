@@ -2,11 +2,14 @@ from unittest.mock import patch
 
 from fabrique.script import Plan
 
-# ~90 mots (MOTS_PAR_SECONDE=3.0 -> ~30s estimées) : passe le contrôle de durée ESTIMÉE
-# avant affichage (_script_fiable) sans déclencher de régénération ; seul le contrôle de
-# durée MESURÉE sur la voix (duree_audio, objet de ces tests) doit jouer un rôle ici.
+# TEXTE_SCRIPT_TROP_LONG : 90 mots, mesuré à 45.0s (duree_audio) -> débit réel 2.0 mots/s
+# pour cette voix. TEXTE_SCRIPT_CORRIGE : 60 mots, soit 30s à ce débit réel (et non au
+# débit générique MOTS_PAR_SECONDE=3.0) : passe le contrôle de durée ESTIMÉE avant
+# affichage (_script_fiable) sans déclencher de régénération supplémentaire ; seul le
+# contrôle de durée MESURÉE sur la voix (duree_audio, objet de ces tests) doit jouer un
+# rôle ici.
 TEXTE_SCRIPT_TROP_LONG = "Script trop long " + " ".join(["mot"] * 87) + "."
-TEXTE_SCRIPT_CORRIGE = "Script corrigé " + " ".join(["mot"] * 88) + "."
+TEXTE_SCRIPT_CORRIGE = "Script corrigé " + " ".join(["mot"] * 58) + "."
 
 PLANS_INITIAUX = [Plan(numero=1, texte=TEXTE_SCRIPT_TROP_LONG, visuel="Un bloc bleu.")]
 PLANS_CORRIGES = [Plan(numero=1, texte=TEXTE_SCRIPT_CORRIGE, visuel="Un bloc vert.")]

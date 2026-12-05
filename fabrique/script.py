@@ -162,16 +162,25 @@ def corriger_script_pour_duree(
 ) -> list[Plan]:
     """Réécrit le script en indiquant le nombre de mots actuel et le nombre de mots visé
     (pas seulement "raccourcis"), pour que le nouveau texte vise plus précisément la durée
-    demandée (PLAN Phase 2, P2-C7)."""
+    demandée (PLAN Phase 2, P2-C7). Le nombre de mots visé est déduit du débit réel de CE
+    script avec CETTE voix (mots / secondes mesurées), pas du débit générique
+    MOTS_PAR_SECONDE : une voix peut parler nettement plus ou moins vite que la moyenne
+    calibrée, et utiliser le débit générique laissait le script "corrigé" quasi identique
+    à l'original (écart de mots bien trop faible)."""
     nb_mots_actuel = nb_mots_total(plans_precedents)
-    nb_mots_vise = config.budget_mots(duree_visee)
+    debit_reel = nb_mots_actuel / duree_mesuree
+    nb_mots_vise = round(duree_visee * debit_reel)
+    ecart = nb_mots_vise - nb_mots_actuel
+    consigne_ecart = f"ajoute environ {ecart} mots au total" if ecart > 0 else f"retire environ {-ecart} mots au total"
+    nb_plans_ici = config.nb_plans_pour_mots(nb_mots_vise)
     ancien = "\n".join(f"PLAN {p.numero}: {p.texte}" for p in plans_precedents)
     consigne = (
         f"Le script précédent faisait {nb_mots_actuel} mots pour une voix off mesurée à "
         f"{duree_mesuree:.1f} secondes, alors que la cible est {duree_visee:.0f} secondes "
-        f"(environ {nb_mots_vise} mots). Réécris-le entièrement en visant environ {nb_mots_vise} mots "
-        f"au total pour le texte des lignes PLAN, répartis sur exactement {config.nb_plans_cible(duree_visee)} "
-        f"plans de {config.MOTS_MIN_PAR_PLAN} à {config.MOTS_MAX_PAR_PLAN} mots chacun :\n{ancien}"
+        f"(environ {nb_mots_vise} mots) : {consigne_ecart}. Réécris-le entièrement en visant "
+        f"environ {nb_mots_vise} mots au total pour le texte des lignes PLAN, répartis sur "
+        f"exactement {nb_plans_ici} plans de {config.MOTS_MIN_PAR_PLAN} à "
+        f"{config.MOTS_MAX_PAR_PLAN} mots chacun :\n{ancien}"
     )
     texte_brut, stop_reason = _appeler_anthropic(sujet, duree_visee, consigne)
     plans = _parser_plans(texte_brut)
@@ -184,19 +193,27 @@ def corriger_script_pour_duree(
     return plans
 
 
-def corriger_script_mots(sujet: str, plans_precedents: list[Plan], duree_visee: float) -> list[Plan]:
+def corriger_script_mots(
+    sujet: str,
+    plans_precedents: list[Plan],
+    duree_visee: float,
+    mots_par_seconde: float = config.MOTS_PAR_SECONDE,
+) -> list[Plan]:
     """Ajuste le script à partir du nombre de mots de la tentative précédente et de
     l'écart à combler (mots à ajouter ou à retirer), au lieu de repartir de zéro à
-    chaque régénération silencieuse avant affichage (PLAN Phase 2, P2-C4)."""
+    chaque régénération silencieuse avant affichage (PLAN Phase 2, P2-C4). mots_par_seconde
+    permet d'utiliser le débit réel mesuré pour cette production, plutôt que le débit
+    générique, une fois qu'une mesure de voix réelle est disponible."""
     nb_mots_actuel = nb_mots_total(plans_precedents)
-    nb_mots_vise = config.budget_mots(duree_visee)
+    nb_mots_vise = round(duree_visee * mots_par_seconde)
     ecart = nb_mots_vise - nb_mots_actuel
     consigne_ecart = f"ajoute environ {ecart} mots au total" if ecart > 0 else f"retire environ {-ecart} mots au total"
+    nb_plans_ici = config.nb_plans_pour_mots(nb_mots_vise)
     ancien = "\n".join(f"PLAN {p.numero}: {p.texte}" for p in plans_precedents)
     consigne = (
         f"Le script précédent faisait {nb_mots_actuel} mots, pour une cible de {nb_mots_vise} mots : "
         f"{consigne_ecart}. Réécris-le entièrement en répartissant le total sur exactement "
-        f"{config.nb_plans_cible(duree_visee)} plans de {config.MOTS_MIN_PAR_PLAN} à "
+        f"{nb_plans_ici} plans de {config.MOTS_MIN_PAR_PLAN} à "
         f"{config.MOTS_MAX_PAR_PLAN} mots chacun :\n{ancien}"
     )
     texte_brut, stop_reason = _appeler_anthropic(sujet, duree_visee, consigne)
@@ -214,10 +231,12 @@ def nb_mots_total(plans: list[Plan]) -> int:
     return sum(len(plan.texte.split()) for plan in plans)
 
 
-def estimer_duree_secondes(plans: list[Plan]) -> float:
+def estimer_duree_secondes(plans: list[Plan], mots_par_seconde: float = config.MOTS_PAR_SECONDE) -> float:
     """Estimation à partir du nombre de mots, avant toute génération de voix
-    (PLAN Phase 2, P2-C6) — sert à limiter le nombre de voix à régénérer inutilement."""
-    return nb_mots_total(plans) / config.MOTS_PAR_SECONDE
+    (PLAN Phase 2, P2-C6) — sert à limiter le nombre de voix à régénérer inutilement.
+    mots_par_seconde permet d'utiliser le débit réel mesuré pour cette production, une
+    fois qu'une mesure de voix réelle est disponible, au lieu du débit générique."""
+    return nb_mots_total(plans) / mots_par_seconde
 
 
 def sauvegarder_script(plans: list[Plan], dossier: Path) -> Path:
@@ -239,8 +258,8 @@ def charger_script(dossier: Path) -> list[Plan]:
     return [Plan(numero=d["numero"], texte=d["texte"], visuel=d.get("visuel", "")) for d in donnees]
 
 
-def afficher_script(plans: list[Plan]) -> None:
-    duree_estimee = estimer_duree_secondes(plans)
+def afficher_script(plans: list[Plan], mots_par_seconde: float = config.MOTS_PAR_SECONDE) -> None:
+    duree_estimee = estimer_duree_secondes(plans, mots_par_seconde)
     print("\n--- Script proposé ---")
     for plan in plans:
         print(f"PLAN {plan.numero} : {plan.texte}")

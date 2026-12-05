@@ -52,11 +52,18 @@ MOTS_MIN_PAR_PLAN = 20
 MOTS_MAX_PAR_PLAN = 25
 
 
+def nb_plans_pour_mots(nb_mots: int) -> int:
+    """Nombre de plans précis déduit d'un nombre de mots total et de la taille de plan
+    cible — factorisé pour être réutilisable avec un budget de mots autre que celui du
+    débit générique (ex. débit réel mesuré pour une production donnée)."""
+    moyenne_mots_par_plan = (MOTS_MIN_PAR_PLAN + MOTS_MAX_PAR_PLAN) / 2
+    return max(1, round(nb_mots / moyenne_mots_par_plan))
+
+
 def nb_plans_cible(duree_visee: float) -> int:
     """Nombre de plans précis déduit du budget de mots et d'une taille de plan cible
     (repère vérifié : 60s ≈ 180 mots, soit 8 plans de 20-25 mots)."""
-    moyenne_mots_par_plan = (MOTS_MIN_PAR_PLAN + MOTS_MAX_PAR_PLAN) / 2
-    return max(1, round(budget_mots(duree_visee) / moyenne_mots_par_plan))
+    return nb_plans_pour_mots(budget_mots(duree_visee))
 
 
 # Constantes du calcul de max_tokens (voir max_tokens_script ci-dessous). L'ajout des
