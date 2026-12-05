@@ -95,13 +95,23 @@ Une fois le script validé, la voix est générée et sa durée réelle mesurée
 
 ### Ce qu'on livre
 
-Un réglage de langue (français par défaut, espagnol en option) détermine la langue du script généré et celle de la voix synthétisée.
+Un réglage `--langue` (français par défaut, espagnol d'Espagne — `es-ES` — en option) détermine la langue du script généré et celle de la voix synthétisée. La voix par défaut en espagnol est la première voix homme `es-ES-Standard` renvoyée par Google Cloud TTS ; le comportement et la voix par défaut en français restent inchangés. `--lister-voix` est filtrée par `--langue` (français si non précisée), au lieu de mélanger les voix des deux langues. Le script est rédigé en vouvoiement (français) ou en forme `usted` (espagnol) de façon cohérente sur toute sa durée, chaque fois qu'il s'adresse au spectateur — un réglage de registre, pas encore une option exposée à l'utilisateur. Les règles de sécurité des images (gabarit positif, filtre forcé, validation humaine) restent strictement identiques, indépendantes de la langue du script.
+
+Le débit de parole utilisé pour l'estimation de durée avant validation (P2-C6) reste `MOTS_PAR_SECONDE = 3,0 mots/s` pour les deux langues : cette valeur est calibrée sur des mesures réelles en français (voir `config.py`) mais seulement reprise provisoirement pour l'espagnol, faute de mesure réelle équivalente — à recalibrer après un premier test réel en espagnol, selon le même principe que la Phase 2 (débit réel mesuré, voir invariants Phase 2).
 
 ### Critères d'acceptation
 
 - [ ] **P3-C1** : l'utilisateur lance une production en espagnol, le script affiché pour validation est rédigé en espagnol.
 - [ ] **P3-C2** : l'utilisateur lance une production en espagnol, la voix off de la vidéo produite est en espagnol.
 - [ ] **P3-C3** : l'utilisateur lance une production sans préciser de langue, le script et la voix restent en français.
+- [ ] **P3-C4** : l'utilisateur demande une voix qui ne correspond pas à la langue demandée (ex. une voix `fr-FR` avec `--langue es`), la production est refusée avec un message clair, avant tout appel payant à un fournisseur.
+
+### Invariants
+
+- Le script est rédigé en vouvoiement (français) ou en forme `usted` (espagnol) de façon cohérente sur toute sa durée.
+- Les règles de sécurité des images (gabarit positif, filtre de sécurité forcé, validation humaine obligatoire) s'appliquent à l'identique, quelle que soit la langue du script.
+- La cohérence entre la langue demandée et la voix demandée est vérifiée avant tout appel fournisseur payant (script, voix ou images) ; une incohérence arrête la production immédiatement.
+- Le débit de parole utilisé pour l'espagnol est une valeur provisoire explicitement documentée comme telle, jusqu'à sa recalibration sur une mesure réelle.
 
 ## Bloquée par
 
