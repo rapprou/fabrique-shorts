@@ -40,8 +40,23 @@ def budget_mots(duree_visee: float) -> int:
 
 
 def nb_plans_max(duree_visee: float) -> int:
-    """Nombre maximum de plans, à raison d'environ un plan toutes les SECONDES_PAR_PLAN secondes."""
+    """Plafond large de plans, utilisé pour dimensionner max_tokens (marge de sécurité) —
+    pas la cible envoyée au modèle, voir nb_plans_cible ci-dessous."""
     return max(1, int(duree_visee // SECONDES_PAR_PLAN))
+
+
+# Un plan précis (pas seulement un plafond) évite que le modèle ne reste sur son nombre
+# de plans habituel (ex. 5) quelle que soit la durée demandée — observé en réel à 60s
+# (5 plans, scripts trop courts malgré plusieurs tentatives de correction).
+MOTS_MIN_PAR_PLAN = 20
+MOTS_MAX_PAR_PLAN = 25
+
+
+def nb_plans_cible(duree_visee: float) -> int:
+    """Nombre de plans précis déduit du budget de mots et d'une taille de plan cible
+    (repère vérifié : 60s ≈ 180 mots, soit 8 plans de 20-25 mots)."""
+    moyenne_mots_par_plan = (MOTS_MIN_PAR_PLAN + MOTS_MAX_PAR_PLAN) / 2
+    return max(1, round(budget_mots(duree_visee) / moyenne_mots_par_plan))
 
 
 # Constantes du calcul de max_tokens (voir max_tokens_script ci-dessous). L'ajout des

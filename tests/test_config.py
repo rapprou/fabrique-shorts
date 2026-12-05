@@ -1,4 +1,10 @@
-from fabrique.config import budget_mots, max_tokens_script, nb_plans_max, tolerance_duree_secondes
+from fabrique.config import (
+    budget_mots,
+    max_tokens_script,
+    nb_plans_cible,
+    nb_plans_max,
+    tolerance_duree_secondes,
+)
 
 
 def test_tolerance_plancher_5_secondes_pour_les_durees_courtes():
@@ -57,3 +63,29 @@ def test_max_tokens_script_augmente_nettement_pour_60_secondes():
 
 def test_max_tokens_script_croit_avec_la_duree():
     assert max_tokens_script(60) > max_tokens_script(45) > max_tokens_script(30)
+
+
+def test_nb_plans_cible_60_secondes_donne_8_plans():
+    # Repère vérifié : 60s ~= 180 mots, soit 8 plans de 20-25 mots.
+    assert nb_plans_cible(60) == 8
+
+
+def test_nb_plans_cible_30_secondes():
+    assert nb_plans_cible(30) == 4
+
+
+def test_nb_plans_cible_15_secondes():
+    assert nb_plans_cible(15) == 2
+
+
+def test_nb_plans_cible_jamais_zero():
+    assert nb_plans_cible(1) == 1
+
+
+def test_max_tokens_couvre_largement_nb_plans_cible_a_60_secondes():
+    # Fix 4 : max_tokens reste dimensionné sur le plafond large (nb_plans_max), lui-même
+    # toujours >= nb_plans_cible — marge de sécurité par construction.
+    assert nb_plans_max(60) >= nb_plans_cible(60)
+    mots_reels = budget_mots(60) + nb_plans_cible(60) * 15  # texte + visuels (~15 mots/plan)
+    tokens_reels_estimes = mots_reels * 1.5
+    assert max_tokens_script(60) > tokens_reels_estimes * 1.2  # marge confortable
