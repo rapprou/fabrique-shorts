@@ -1,8 +1,10 @@
 from fabrique.config import (
     budget_mots,
     max_tokens_script,
+    mots_par_seconde,
     nb_plans_cible,
     nb_plans_max,
+    nb_plans_pour_mots,
     tolerance_duree_secondes,
 )
 
@@ -30,6 +32,24 @@ def test_budget_mots_30_secondes():
 
 def test_budget_mots_60_secondes():
     assert budget_mots(60) == 180
+
+
+def test_mots_par_seconde_francais_inchange():
+    assert mots_par_seconde("fr") == 3.0
+    assert mots_par_seconde() == 3.0  # langue par défaut = fr
+
+
+def test_mots_par_seconde_espagnol_provisoire():
+    assert mots_par_seconde("es") == 2.8
+
+
+def test_budget_mots_espagnol_utilise_le_debit_espagnol():
+    # 30 x 2.8 mots/s (débit provisoire espagnol) = 84 mots, pas 90 (débit français).
+    assert budget_mots(30, langue="es") == 84
+
+
+def test_budget_mots_francais_inchange_avec_langue_explicite():
+    assert budget_mots(30, langue="fr") == 90
 
 
 def test_nb_plans_max_15_secondes():
@@ -80,6 +100,12 @@ def test_nb_plans_cible_15_secondes():
 
 def test_nb_plans_cible_jamais_zero():
     assert nb_plans_cible(1) == 1
+
+
+def test_nb_plans_cible_espagnol_utilise_le_budget_espagnol():
+    # budget_mots(30, "es") = 84 -> 84 / 22.5 ~= 4 plans (identique à 30s en français ici,
+    # mais déduit du budget espagnol, pas du budget français).
+    assert nb_plans_cible(30, langue="es") == nb_plans_pour_mots(84)
 
 
 def test_max_tokens_couvre_largement_nb_plans_cible_a_60_secondes():
