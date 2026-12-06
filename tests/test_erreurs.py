@@ -26,7 +26,7 @@ def test_panne_voix_arrete_proprement_sans_video(tmp_path, capsys, monkeypatch):
         patch("fabrique.cli.generer_images_pour_plans") as images_mock,
         patch("fabrique.cli.assembler_video") as video_mock,
     ):
-        code = main(["--sujet", "les abeilles"])
+        code = main(["--sujet", "les abeilles du jardin"])
 
     erreur = capsys.readouterr().err
     assert code == 1
@@ -39,15 +39,16 @@ def test_panne_voix_arrete_proprement_sans_video(tmp_path, capsys, monkeypatch):
 
 
 def test_sujet_trop_vague_pour_le_script_arrete_sans_dependance(tmp_path, capsys, monkeypatch):
+    # PLAN Phase 6 (P6-C4) : une heuristique locale refuse un sujet trop vague AVANT tout
+    # appel fournisseur (remplace l'ancien test qui simulait ce cas via un échec côté
+    # fournisseur, faute d'heuristique locale à l'époque).
     monkeypatch.setattr("fabrique.workdir.OUTPUT_ROOT", tmp_path)
 
-    with patch(
-        "fabrique.cli.generer_script",
-        side_effect=FournisseurError("Anthropic (script)", "génération du script", "réponse vide"),
-    ):
+    with patch("fabrique.cli.generer_script") as script_mock:
         code = main(["--sujet", "..."])
 
     erreur = capsys.readouterr().err
     assert code == 1
-    assert "Anthropic (script)" in erreur
+    assert "vague" in erreur
+    script_mock.assert_not_called()
     assert list(tmp_path.glob("**/*")) == []

@@ -41,7 +41,7 @@ def test_duree_estimee_hors_tolerance_est_ajustee_a_partir_du_script_precedent(
     ):
         from fabrique.cli import main
 
-        code = main(["--sujet", "les abeilles", "--duree", str(duree)])
+        code = main(["--sujet", "les abeilles du jardin", "--duree", str(duree)])
 
     assert code == 0
     # 1er essai : generer_script (mocké côté CLI). 2e essai : corriger_script_mots, avec
@@ -71,7 +71,7 @@ def test_duree_toujours_hors_tolerance_est_affichee_avec_avertissement(duree, tm
     ):
         from fabrique.cli import main
 
-        code = main(["--sujet", "les abeilles", "--duree", str(duree)])
+        code = main(["--sujet", "les abeilles du jardin", "--duree", str(duree)])
 
     assert code == 0
     script_mock.assert_called_once()  # 1 seul essai initial
@@ -101,7 +101,7 @@ def test_duree_dans_la_tolerance_des_le_premier_essai_nest_pas_ajustee(duree, tm
     ):
         from fabrique.cli import main
 
-        code = main(["--sujet", "les abeilles", "--duree", str(duree)])
+        code = main(["--sujet", "les abeilles du jardin", "--duree", str(duree)])
 
     assert code == 0
     script_mock.assert_called_once()
@@ -130,7 +130,7 @@ def test_garde_le_script_le_plus_proche_de_la_cible_pas_le_dernier(tmp_path, cap
     ):
         from fabrique.cli import main
 
-        code = main(["--sujet", "les abeilles", "--duree", "30"])
+        code = main(["--sujet", "les abeilles du jardin", "--duree", "30"])
 
     assert code == 0
     sortie = capsys.readouterr().out
@@ -155,7 +155,7 @@ def test_quand_la_derniere_tentative_est_pire_la_meilleure_est_quand_meme_retenu
     ):
         from fabrique.cli import main
 
-        code = main(["--sujet", "les abeilles", "--duree", "30"])
+        code = main(["--sujet", "les abeilles du jardin", "--duree", "30"])
 
     assert code == 0
     sortie = capsys.readouterr().out
@@ -184,7 +184,7 @@ def test_script_tronque_est_regenere_et_jamais_affiche(tmp_path, capsys, monkeyp
     ):
         from fabrique.cli import main
 
-        code = main(["--sujet", "les abeilles"])
+        code = main(["--sujet", "les abeilles du jardin"])
 
     assert code == 0
     assert script_mock.call_count == 2  # la troncature redemande via generer_script, pas corriger_script_mots
@@ -205,7 +205,7 @@ def test_script_toujours_tronque_arrete_proprement_sans_jamais_afficher(tmp_path
     ):
         from fabrique.cli import main
 
-        code = main(["--sujet", "les abeilles"])
+        code = main(["--sujet", "les abeilles du jardin"])
 
     assert code == 1
     assert script_mock.call_count == 3  # 1 essai initial + 2 régénérations, jamais affiché

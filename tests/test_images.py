@@ -71,10 +71,10 @@ def test_generer_images_pour_plans_cree_un_fichier_par_plan(requests_post, reque
 
 @patch("fabrique.images.config.FAL_KEY", "fausse-cle")
 @patch("fabrique.images.requests.post")
-def test_enable_safety_checker_envoye_explicitement(requests_post):
+def test_enable_safety_checker_envoye_explicitement(requests_post, tmp_path):
     requests_post.return_value = _fausse_reponse_fal()
     with patch("fabrique.images.requests.get", return_value=MagicMock(content=b"x", raise_for_status=MagicMock())):
-        generer_image("un objet", MagicMock())
+        generer_image("un objet", tmp_path / "image.png")
 
     _, kwargs = requests_post.call_args
     assert kwargs["json"]["enable_safety_checker"] is True
@@ -82,10 +82,10 @@ def test_enable_safety_checker_envoye_explicitement(requests_post):
 
 @patch("fabrique.images.config.FAL_KEY", "fausse-cle")
 @patch("fabrique.images.requests.post")
-def test_num_inference_steps_envoye_avec_la_valeur_par_defaut(requests_post):
+def test_num_inference_steps_envoye_avec_la_valeur_par_defaut(requests_post, tmp_path):
     requests_post.return_value = _fausse_reponse_fal()
     with patch("fabrique.images.requests.get", return_value=MagicMock(content=b"x", raise_for_status=MagicMock())):
-        generer_image("un objet", MagicMock())
+        generer_image("un objet", tmp_path / "image.png")
 
     _, kwargs = requests_post.call_args
     assert kwargs["json"]["num_inference_steps"] == 6
@@ -94,10 +94,10 @@ def test_num_inference_steps_envoye_avec_la_valeur_par_defaut(requests_post):
 @patch("fabrique.images.config.FAL_KEY", "fausse-cle")
 @patch("fabrique.images.config.IMAGE_NUM_INFERENCE_STEPS", 10)
 @patch("fabrique.images.requests.post")
-def test_num_inference_steps_configurable(requests_post):
+def test_num_inference_steps_configurable(requests_post, tmp_path):
     requests_post.return_value = _fausse_reponse_fal()
     with patch("fabrique.images.requests.get", return_value=MagicMock(content=b"x", raise_for_status=MagicMock())):
-        generer_image("un objet", MagicMock())
+        generer_image("un objet", tmp_path / "image.png")
 
     _, kwargs = requests_post.call_args
     assert kwargs["json"]["num_inference_steps"] == 10
@@ -139,10 +139,10 @@ def test_image_non_signalee_ecrit_le_fichier(requests_post, requests_get, tmp_pa
 
 @patch("fabrique.images.config.FAL_KEY", "fausse-cle")
 @patch("fabrique.images.requests.post")
-def test_prompt_utilise_le_gabarit_positif_et_le_sujet_visuel(requests_post):
+def test_prompt_utilise_le_gabarit_positif_et_le_sujet_visuel(requests_post, tmp_path):
     requests_post.return_value = _fausse_reponse_fal()
     with patch("fabrique.images.requests.get", return_value=MagicMock(content=b"x", raise_for_status=MagicMock())):
-        generer_image("une ruche stylisée sur un bureau", MagicMock())
+        generer_image("une ruche stylisée sur un bureau", tmp_path / "image.png")
 
     _, kwargs = requests_post.call_args
     prompt_envoye = kwargs["json"]["prompt"]

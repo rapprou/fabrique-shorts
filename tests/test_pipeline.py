@@ -42,7 +42,7 @@ def test_valider_le_script_produit_une_video_et_affiche_le_chemin(tmp_path, caps
 
         from fabrique.cli import main
 
-        code = main(["--sujet", "les abeilles"])
+        code = main(["--sujet", "les abeilles du jardin"])
 
     assert code == 0
     sortie = capsys.readouterr().out
@@ -70,8 +70,8 @@ def test_relancer_le_meme_sujet_deja_termine_ne_produit_pas_une_deuxieme_video(t
             pile.enter_context(p)
         from fabrique.cli import main
 
-        main(["--sujet", "même sujet"])
-        code = main(["--sujet", "même sujet"])
+        main(["--sujet", "même sujet repris"])
+        code = main(["--sujet", "même sujet repris"])
 
     assert code == 0
     assert "déjà terminée" in capsys.readouterr().out
@@ -91,7 +91,7 @@ def test_abandonner_le_script_ne_produit_aucune_video(tmp_path, capsys, monkeypa
     ):
         from fabrique.cli import main
 
-        code = main(["--sujet", "les abeilles"])
+        code = main(["--sujet", "les abeilles du jardin"])
 
     assert code == 0
     assert "abandonnée" in capsys.readouterr().out

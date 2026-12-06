@@ -34,7 +34,7 @@ def test_duree_hors_tolerance_regenere_le_script_et_revalide_avant_la_voix(tmp_p
     ):
         from fabrique.cli import main
 
-        code = main(["--sujet", "les abeilles"])
+        code = main(["--sujet", "les abeilles du jardin"])
 
     assert code == 0
     correction_mock.assert_called_once()
@@ -67,7 +67,7 @@ def test_duree_toujours_hors_tolerance_apres_correction_arrete_sans_image_ni_vid
     ):
         from fabrique.cli import main
 
-        code = main(["--sujet", "les abeilles"])
+        code = main(["--sujet", "les abeilles du jardin"])
 
     assert code == 1
     erreur = capsys.readouterr().err
@@ -93,7 +93,7 @@ def test_abandon_pendant_la_validation_du_script_corrige_arrete_proprement(tmp_p
     ):
         from fabrique.cli import main
 
-        code = main(["--sujet", "les abeilles"])
+        code = main(["--sujet", "les abeilles du jardin"])
 
     assert code == 0
     assert "abandonnée" in capsys.readouterr().out
