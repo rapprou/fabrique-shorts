@@ -61,6 +61,7 @@ Couverture : 29/29 parcours (Phase 1 + Phase 2 + Phase 3 + Phase 4).
 | Image signalée (`has_nsfw_concepts`) → jamais écrite sur disque, échec explicite | `tests/test_images.py::test_image_signalee_nsfw_leve_fournisseur_error_et_rien_nest_ecrit` |
 | Prompt image : uniquement le champ visuel dédié, jamais la narration | `tests/test_images.py::test_generer_images_pour_plans_envoie_le_visuel_pas_la_narration` |
 | Gabarit et consignes visuelles uniquement positifs, aucune interdiction nommée | `tests/test_images.py::test_gabarit_ne_contient_aucun_mot_d_interdiction_ni_de_negation` + `test_gabarit_decrit_des_formes_et_pictogrammes_abstraits` |
+| Ni le gabarit d'image ni le prompt système du script ne nomment d'objet porteur de texte (écran, document, facture, tableau, graphique, logo) | `tests/test_images.py::test_gabarit_ne_contient_aucun_objet_porteur_de_texte` + `tests/test_script.py::test_prompt_systeme_ne_contient_aucun_objet_porteur_de_texte` + confirmé en réel (voir ci-dessous) |
 | Validation humaine explicite obligatoire (« accepter » exact), sinon refus | `tests/test_images.py::test_reponse_vide_vaut_refus_et_arrete_apres_les_regenerations` |
 | Image refusée → régénération ciblée, au plus 2 fois par plan | `tests/test_images.py::test_image_refusee_puis_acceptee_apres_une_regeneration` + `test_image_acceptee_a_la_deuxieme_regeneration` |
 | Une image refusée (après régénérations) arrête la production sans assembler | `tests/test_validation_images_cli.py::test_image_refusee_arrete_sans_assembler_ni_video` |
@@ -119,6 +120,18 @@ Production réelle : 35 s demandées, 4 plans. Dossier : `output/20261206-121821
 - 3 frames extraites à différents instants (`ffmpeg -ss`) et inspectées : zone image et zone sous-titre toujours nettement séparées, sous-titres sur 1 ou 2 lignes qui changent au fil de la phrase (P4-C1/C2/C3) ✓.
 - Un visuel contient un graphique en barres montant jusqu'à proximité du bord bas de sa zone, entièrement visible, non rogné par la zone sous-titre (P4-C5) ✓.
 - Défaut reconfirmé, sans impact sur les critères P4 (défaut de pertinence visuelle du fournisseur d'images, pas de mise en page) : deux images contiennent un chiffre parasite (« 50 ») et une image contient un texte déformé/mal orthographié sur un pictogramme de document (« Fasture ») — reconfirme et étend l'observation déjà notée dans `docs/PLAN.md` (« Observations non planifiées »), qui ajoute désormais la variante « texte garbled » en plus des chiffres isolés. Aucune image signalée par le filtre de sécurité fal.ai sur ce test.
+
+Ce test réel n'a pas été rejoué par cette vérification (aucun appel API payant effectué) ; il sert de preuve d'exécution en conditions réelles en complément de la suite mockée.
+
+### Test réel du 2026-12-06 (images-propres)
+
+Production réelle, branche `feat/images-propres` : 33 s demandées, 4 plans. Dossier : `output/20261206-171257-3-taches-a-automatiser-dans-une-petite-entreprise/`.
+
+- Durée du `video.mp4` mesurée (`ffprobe`) : **33,12 s**. Format confirmé 1080×1920 (9:16).
+- `script.json` et gabarit/prompt système inspectés directement (script Python, aucun appel réseau) : aucun des mots « écran », « document », « facture », « tableau », « graphique », « logo » ne figure dans `GABARIT_PROMPT_IMAGE` ni `PROMPT_SYSTEME`, ni dans les 4 champs VISUEL de ce script réel ✓.
+- 4 images inspectées visuellement : **plus aucun texte, chiffre ni logo** sur les 4 images — correctif confirmé en conditions réelles.
+- Défaut restant constaté, distinct et non corrigé par ce correctif : deux objets inventés par le modèle sans rapport avec leur VISUEL — « pictogramme de coche verte » rendu comme une voiture (`image_plan_2.png`), « loupe » rendu comme un tube/cylindre (`image_plan_4.png`). Aucun des deux VISUEL ne mentionne ces objets ; limite connue de Flux schnell (adhérence au prompt), pas un défaut de consigne. Décision utilisateur : pas d'OCR, la validation humaine (refus + régénération) suffit — noté dans `docs/PLAN.md`.
+- Aucune image signalée par le filtre de sécurité fal.ai sur ce test.
 
 Ce test réel n'a pas été rejoué par cette vérification (aucun appel API payant effectué) ; il sert de preuve d'exécution en conditions réelles en complément de la suite mockée.
 
