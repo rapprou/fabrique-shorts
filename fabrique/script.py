@@ -13,9 +13,9 @@ PROMPT_SYSTEME = """Tu écris des scripts pour des vidéos verticales courtes (s
 Découpe toujours ta réponse en plans numérotés. Pour chaque plan, donne exactement deux lignes :
 PLAN <n>: le texte à dire à voix haute, une phrase ou un groupe de phrases courtes.
 VISUEL <n>: une description visuelle courte (une phrase), composée uniquement de formes
-géométriques simples, de pictogrammes abstraits et de blocs de couleur unis — représente
-un écran ou un document par des rectangles et des barres colorées, dans un style de
-maquette d'interface épurée.
+géométriques simples, de barres et blocs de couleur unis, de flèches et de pictogrammes
+abstraits (coche, horloge, enveloppe, connecteur, loupe...), dans un style d'infographie
+épurée.
 
 Structure précise à respecter : exactement {nb_plans} plans, chacun avec un texte PLAN
 d'entre {mots_min_par_plan} et {mots_max_par_plan} mots. Cela donne un total d'environ

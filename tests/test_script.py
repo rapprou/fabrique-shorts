@@ -6,6 +6,7 @@ import pytest
 from fabrique import config
 from fabrique.logs import FournisseurError
 from fabrique.script import (
+    PROMPT_SYSTEME,
     Plan,
     ScriptTronqueError,
     _est_tronque,
@@ -19,6 +20,16 @@ from fabrique.script import (
     reecrire_script,
     sauvegarder_script,
 )
+
+
+def test_prompt_systeme_ne_contient_aucun_objet_porteur_de_texte():
+    # Défaut réel constaté : la consigne VISUEL invitait le modèle de script à décrire
+    # "un écran ou un document", des objets dont l'essence même porte du texte — produisant
+    # ensuite des images avec du texte déformé ("Fasture") ou des logos (icône Chrome).
+    prompt_minuscule = PROMPT_SYSTEME.lower()
+    objets_a_exclure = ("écran", "document", "facture", "tableau", "graphique", "logo")
+    for mot in objets_a_exclure:
+        assert mot not in prompt_minuscule, f"'{mot}' ne devrait pas apparaître dans le prompt système (objet porteur de texte)"
 
 TEXTE_EXEMPLE = """PLAN 1: Les abeilles parlent un langage secret.
 PLAN 2: Elles dansent pour indiquer où trouver des fleurs.
