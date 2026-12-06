@@ -16,11 +16,11 @@ def test_p1_c1_script_affiche_avant_toute_generation_voix_ou_image(tmp_path, cap
     monkeypatch.setattr("fabrique.workdir.OUTPUT_ROOT", tmp_path)
     ordre: list[str] = []
 
-    def fausse_voix(plans, dossier, voix=None):
+    def fausse_voix(plans, dossier, voix=None, forcer=False):
         ordre.append("voix")
         return {p.numero: tmp_path / f"v{p.numero}.mp3" for p in plans}
 
-    def fausses_images(plans, dossier):
+    def fausses_images(plans, dossier, forcer=False):
         ordre.append("images")
         return {p.numero: tmp_path / f"i{p.numero}.png" for p in plans}
 

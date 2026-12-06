@@ -41,6 +41,16 @@ def test_lister_voix_es_ne_montre_que_l_espagnol(capsys):
     assert "fr-FR" not in sortie
 
 
+def test_nouveau_absent_par_defaut():
+    args = parse_args(["--sujet", "les abeilles"])
+    assert args.nouveau is False
+
+
+def test_nouveau_active_avec_le_flag():
+    args = parse_args(["--sujet", "les abeilles", "--nouveau"])
+    assert args.nouveau is True
+
+
 def test_langue_invalide_retourne_erreur():
     with pytest.raises(SystemExit):
         parse_args(["--sujet", "les abeilles", "--langue", "de"])
