@@ -15,10 +15,13 @@ API_URL = "https://fal.run/fal-ai/flux/schnell"
 # et le fait même d'évoquer "texte" ou "visage" augmente le risque d'en obtenir).
 # Le thème du plan vient du champ "visuel" du script, déjà composé de formes et pictogrammes
 # abstraits — jamais le texte parlé (narration), jamais un mot ou un visage à faire figurer.
+# N'évoque plus "écran"/"document" (défaut réel constaté : ces objets, dont l'essence même
+# porte du texte, produisaient du texte déformé ou des logos) — uniquement des primitives
+# géométriques sans référent concret porteur de texte.
 GABARIT_PROMPT_IMAGE = (
     "Illustration professionnelle de type infographie d'entreprise. "
-    "Composition de formes géométriques simples, de pictogrammes abstraits et de blocs de "
-    "couleur unis évoquant des écrans et des documents, avec quelques objets de bureau. "
+    "Composition de formes géométriques simples, de barres et blocs de couleur unis, de "
+    "flèches et de pictogrammes abstraits. "
     "Style sobre, moderne et épuré. Sujet : {sujet}"
 )
 MAX_REGENERATIONS_IMAGE = 2
@@ -34,6 +37,7 @@ def _appeler_fal(prompt: str) -> bytes:
         "num_images": 1,
         # Forcé explicitement, jamais laissé à une valeur par défaut implicite.
         "enable_safety_checker": True,
+        "num_inference_steps": config.IMAGE_NUM_INFERENCE_STEPS,
     }
     headers = {"Authorization": f"Key {config.FAL_KEY}"}
     try:

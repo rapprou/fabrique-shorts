@@ -81,6 +81,32 @@ def test_enable_safety_checker_envoye_explicitement(requests_post):
 
 
 @patch("fabrique.images.config.FAL_KEY", "fausse-cle")
+@patch("fabrique.images.requests.post")
+def test_num_inference_steps_envoye_avec_la_valeur_par_defaut(requests_post):
+    requests_post.return_value = _fausse_reponse_fal()
+    with patch("fabrique.images.requests.get", return_value=MagicMock(content=b"x", raise_for_status=MagicMock())):
+        generer_image("un objet", MagicMock())
+
+    _, kwargs = requests_post.call_args
+    assert kwargs["json"]["num_inference_steps"] == 6
+
+
+@patch("fabrique.images.config.FAL_KEY", "fausse-cle")
+@patch("fabrique.images.config.IMAGE_NUM_INFERENCE_STEPS", 10)
+@patch("fabrique.images.requests.post")
+def test_num_inference_steps_configurable(requests_post):
+    requests_post.return_value = _fausse_reponse_fal()
+    with patch("fabrique.images.requests.get", return_value=MagicMock(content=b"x", raise_for_status=MagicMock())):
+        generer_image("un objet", MagicMock())
+
+    _, kwargs = requests_post.call_args
+    assert kwargs["json"]["num_inference_steps"] == 10
+    # Le reste du payload (sécurité, taille) reste inchangé par ce réglage.
+    assert kwargs["json"]["enable_safety_checker"] is True
+    assert kwargs["json"]["image_size"] == {"width": 576, "height": 1024}
+
+
+@patch("fabrique.images.config.FAL_KEY", "fausse-cle")
 @patch("fabrique.images.requests.get")
 @patch("fabrique.images.requests.post")
 def test_image_signalee_nsfw_leve_fournisseur_error_et_rien_nest_ecrit(requests_post, requests_get, tmp_path):
@@ -143,6 +169,16 @@ def test_gabarit_ne_contient_aucun_mot_d_interdiction_ni_de_negation():
     )
     for mot in mots_a_exclure:
         assert mot not in gabarit_minuscule, f"'{mot}' ne devrait pas apparaître dans le gabarit"
+
+
+def test_gabarit_ne_contient_aucun_objet_porteur_de_texte():
+    # Défaut réel constaté : "écran"/"document" invitaient le modèle à dessiner des
+    # objets dont l'essence même porte du texte (facture, document, écran d'interface),
+    # produisant du texte déformé ou des logos ("Fasture", icône façon Chrome).
+    gabarit_minuscule = GABARIT_PROMPT_IMAGE.lower()
+    objets_a_exclure = ("écran", "document", "facture", "tableau", "graphique", "logo")
+    for mot in objets_a_exclure:
+        assert mot not in gabarit_minuscule, f"'{mot}' ne devrait pas apparaître dans le gabarit (objet porteur de texte)"
 
 
 def test_gabarit_decrit_des_formes_et_pictogrammes_abstraits():
