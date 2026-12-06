@@ -16,6 +16,11 @@ VIDEO_WIDTH = 1080
 VIDEO_HEIGHT = 1920
 IMAGE_WIDTH = 576
 IMAGE_HEIGHT = 1024
+# Nombre d'étapes de génération pour Flux schnell (défaut fal.ai : 4, optimisé pour la
+# vitesse plutôt que la fidélité au prompt). Un essai à la hausse, sans coût
+# supplémentaire (facturation au mégapixel, pas aux étapes), pour voir si l'adhérence au
+# prompt s'améliore face aux dérives constatées (objets hors sujet).
+IMAGE_NUM_INFERENCE_STEPS = int(os.environ.get("IMAGE_NUM_INFERENCE_STEPS", "6"))
 DUREE_VISEE_SECONDES = 30
 DUREE_MIN_SECONDES = 15
 DUREE_MAX_SECONDES = 60

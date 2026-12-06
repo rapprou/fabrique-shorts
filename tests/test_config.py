@@ -30,6 +30,10 @@ def test_image_fond_couleur_secours_nest_jamais_noir_brut():
     assert couleur_rgb_depuis_hex(config.IMAGE_FOND_COULEUR_SECOURS) != (0, 0, 0)
 
 
+def test_image_num_inference_steps_valeur_par_defaut():
+    assert config.IMAGE_NUM_INFERENCE_STEPS == 6
+
+
 def test_tolerance_plancher_5_secondes_pour_les_durees_courtes():
     assert tolerance_duree_secondes(15) == 5.0
 
