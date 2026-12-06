@@ -99,10 +99,16 @@ def duree_audio(chemin: Path) -> float:
         return clip.duration
 
 
-def generer_voix_pour_plans(plans: list[Plan], dossier: Path, voix: str = VOIX_PAR_DEFAUT) -> dict[int, Path]:
+def generer_voix_pour_plans(
+    plans: list[Plan], dossier: Path, voix: str = VOIX_PAR_DEFAUT, forcer: bool = False
+) -> dict[int, Path]:
+    """forcer=False (par défaut) : un fichier voix déjà présent n'est jamais régénéré
+    (PLAN Phase 5, reprise d'une production inachevée). forcer=True régénère tout,
+    utilisé quand un réglage affectant la voix a changé."""
     chemins: dict[int, Path] = {}
     for plan in plans:
         chemin = dossier / f"voix_plan_{plan.numero}.mp3"
-        generer_voix(plan.texte, chemin, voix)
+        if forcer or not chemin.exists():
+            generer_voix(plan.texte, chemin, voix)
         chemins[plan.numero] = chemin
     return chemins

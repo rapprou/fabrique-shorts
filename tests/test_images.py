@@ -204,6 +204,37 @@ def test_generer_images_pour_plans_envoie_le_visuel_pas_la_narration(requests_po
     assert "Texte parlé qui ne doit jamais apparaître" not in prompt_envoye
 
 
+@patch("fabrique.images.config.FAL_KEY", "fausse-cle")
+@patch("fabrique.images.requests.post")
+def test_generer_images_pour_plans_saute_un_fichier_deja_present(requests_post, tmp_path):
+    # PLAN Phase 5 (P5-C1/P5-C2) : un fichier déjà présent n'est jamais régénéré sans
+    # changement de réglage ou suppression explicite — y compris remplacé à la main.
+    chemin_existant = tmp_path / "image_plan_1.png"
+    chemin_existant.write_bytes(b"mon-image-a-moi")
+    requests_post.return_value = _fausse_reponse_fal()
+    with patch("fabrique.images.requests.get", return_value=MagicMock(content=b"nouvelle", raise_for_status=MagicMock())):
+        plans = [Plan(numero=1, texte="Un", visuel="V1"), Plan(numero=2, texte="Deux", visuel="V2")]
+        chemins = generer_images_pour_plans(plans, tmp_path)
+
+    assert chemins[1].read_bytes() == b"mon-image-a-moi"  # pas régénéré
+    assert chemins[2].read_bytes() == b"nouvelle"  # manquant -> généré
+    requests_post.assert_called_once()
+
+
+@patch("fabrique.images.config.FAL_KEY", "fausse-cle")
+@patch("fabrique.images.requests.post")
+def test_generer_images_pour_plans_forcer_regenere_meme_si_present(requests_post, tmp_path):
+    chemin_existant = tmp_path / "image_plan_1.png"
+    chemin_existant.write_bytes(b"ancienne")
+    requests_post.return_value = _fausse_reponse_fal()
+    with patch("fabrique.images.requests.get", return_value=MagicMock(content=b"nouvelle", raise_for_status=MagicMock())):
+        plans = [Plan(numero=1, texte="Un", visuel="V1")]
+        chemins = generer_images_pour_plans(plans, tmp_path, forcer=True)
+
+    assert chemins[1].read_bytes() == b"nouvelle"
+    requests_post.assert_called_once()
+
+
 # --- valider_et_regenerer_images ---------------------------------------------------
 
 
@@ -267,6 +298,30 @@ def test_image_acceptee_a_la_deuxieme_regeneration(input_mock, run_mock, which_m
 
     assert resultat is True
     assert generer_mock.call_count == 2  # les 2 régénérations autorisées, la 2e acceptée
+
+
+@patch("fabrique.images.shutil.which", return_value="/usr/bin/open")
+@patch("fabrique.images.subprocess.run")
+@patch("builtins.input", side_effect=["tout accepter"])
+def test_tout_accepter_valide_limage_courante_et_les_suivantes_sans_redemander(input_mock, run_mock, which_mock, tmp_path):
+    chemins = _chemins_images(tmp_path, n=3)
+    resultat = valider_et_regenerer_images(_plans(3), chemins)
+
+    assert resultat is True
+    assert input_mock.call_count == 1  # un seul "tout accepter" pour les 3 images
+
+
+@patch("fabrique.images.shutil.which", return_value="/usr/bin/open")
+@patch("fabrique.images.subprocess.run")
+@patch("builtins.input", side_effect=["refuser", "tout accepter"])
+def test_tout_accepter_apres_une_regeneration_fonctionne(input_mock, run_mock, which_mock, tmp_path):
+    chemins = _chemins_images(tmp_path, n=2)
+    with patch("fabrique.images.generer_image") as generer_mock:
+        resultat = valider_et_regenerer_images(_plans(2), chemins)
+
+    assert resultat is True
+    generer_mock.assert_called_once()  # régénération du plan 1 refusé, puis "tout accepter"
+    assert input_mock.call_count == 2
 
 
 @patch("fabrique.images.shutil.which", return_value="/usr/bin/open")
