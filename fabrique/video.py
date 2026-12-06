@@ -180,7 +180,6 @@ def _zone_sous_titre(texte: str, largeur: int, hauteur: int, duree: float):
     couleur pleine occupant toute la zone réservée (PLAN Phase 4, P4-C2/C3/C4)."""
     segments = _decouper_en_segments(texte, LARGEUR_SOUS_TITRE_PX - MARGE_SECURITE_STROKE_PX)
     durees = _repartir_duree_par_segment(segments, duree)
-    hauteur_texte_max = _hauteur_texte_max_sous_titre()
 
     bandeau = ColorClip(
         size=(largeur, hauteur), color=config.couleur_rgb_depuis_hex(config.SOUS_TITRE_COULEUR_BANDEAU)
@@ -190,7 +189,10 @@ def _zone_sous_titre(texte: str, largeur: int, hauteur: int, duree: float):
     t_courant = 0.0
     for segment, duree_segment in zip(segments, durees):
         hauteur_texte = _hauteur_reelle_texte(segment)
-        y_texte = PADDING_BANDEAU_PX + (hauteur_texte_max - hauteur_texte) / 2
+        # Centré dans la zone entière (pas seulement dans la hauteur de texte de
+        # référence) : un segment d'une seule ligne doit paraître centré, pas plaqué en
+        # haut avec un vide en dessous.
+        y_texte = (hauteur - hauteur_texte) / 2
         clips.append(
             TextClip(
                 font=POLICE,

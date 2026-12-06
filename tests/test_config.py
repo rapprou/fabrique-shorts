@@ -19,9 +19,10 @@ def test_couleur_rgb_depuis_hex_accepte_sans_diese():
     assert couleur_rgb_depuis_hex("000000") == (0, 0, 0)
 
 
-def test_sous_titre_couleur_bandeau_valeur_par_defaut_sombre():
+def test_sous_titre_couleur_bandeau_valeur_par_defaut_sombre_mais_pas_noir_pur():
     r, g, b = couleur_rgb_depuis_hex(config.SOUS_TITRE_COULEUR_BANDEAU)
-    assert max(r, g, b) <= 40  # sombre
+    assert (r, g, b) != (0, 0, 0)
+    assert max(r, g, b) <= 60  # sombre
 
 
 def test_image_fond_couleur_secours_nest_jamais_noir_brut():

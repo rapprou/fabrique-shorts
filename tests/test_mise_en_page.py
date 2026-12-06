@@ -10,6 +10,7 @@ from fabrique.video import (
     _couleur_fond_image,
     _decouper_en_segments,
     _dimensions_contenues,
+    _hauteur_texte_max_sous_titre,
     _plan_en_clip,
     _repartir_duree_par_segment,
     _zones_video,
@@ -52,6 +53,14 @@ def test_zones_video_jamais_negatives():
     hauteur_image, hauteur_sous_titre = _zones_video()
     assert hauteur_image > 0
     assert hauteur_sous_titre > 0
+
+
+def test_zone_sous_titre_reste_proportionnee_a_2_lignes_par_defaut():
+    # Avec la marge par défaut, la zone ne doit pas être dominée par un grand vide : au
+    # plus le double de la hauteur de texte de référence (2 lignes + un peu de respiration).
+    hauteur_texte_max = _hauteur_texte_max_sous_titre()
+    _, hauteur_sous_titre = _zones_video()
+    assert hauteur_sous_titre <= 2 * hauteur_texte_max
 
 
 def test_zone_sous_titre_grandit_avec_la_marge(monkeypatch):
@@ -174,6 +183,29 @@ def test_repartir_duree_somme_egale_a_la_duree_totale():
 
 
 # --- Intégration : _plan_en_clip -------------------------------------------
+
+
+def test_plan_en_clip_centre_le_texte_verticalement_dans_la_zone(tmp_path):
+    chemin_image = _creer_image_couleur(tmp_path / "image.png", (50, 50, 50))
+    chemin_voix = _creer_voix_silencieuse(tmp_path / "voix.wav", 1.0)
+
+    clip = _plan_en_clip(chemin_image, chemin_voix, TEXTE_COURT)
+    hauteur_image, hauteur_sous_titre = _zones_video()
+    frame = clip.get_frame(0.1)
+    zone = frame[hauteur_image : hauteur_image + hauteur_sous_titre]
+
+    # Lignes contenant du texte (pixels nettement plus clairs que le fond sombre).
+    lignes_avec_texte = [y for y in range(zone.shape[0]) if (zone[y] > 150).any()]
+    assert lignes_avec_texte, "aucun pixel de texte détecté dans la zone sous-titre"
+
+    marge_haut = lignes_avec_texte[0]
+    marge_bas = (zone.shape[0] - 1) - lignes_avec_texte[-1]
+    # Tolérance large : la mesure d'encre réelle (stroke, anti-aliasing) introduit quelques
+    # pixels d'asymétrie sans incidence visuelle, bien en deçà d'un texte plaqué en haut ou
+    # en bas (qui donnerait un écart de plusieurs dizaines de pixels).
+    assert abs(marge_haut - marge_bas) <= 15, (
+        f"texte non centré verticalement : marge haute {marge_haut}px, marge basse {marge_bas}px"
+    )
 
 
 def test_plan_en_clip_zones_image_et_sous_titre_ne_se_chevauchent_pas(tmp_path):
