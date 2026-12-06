@@ -69,36 +69,56 @@ def generer_image(sujet_visuel: str, chemin_sortie: Path) -> Path:
     return chemin_sortie
 
 
-def generer_images_pour_plans(plans: list[Plan], dossier: Path) -> dict[int, Path]:
+def generer_images_pour_plans(plans: list[Plan], dossier: Path, forcer: bool = False) -> dict[int, Path]:
+    """forcer=False (par défaut) : un fichier image déjà présent n'est jamais régénéré —
+    y compris remplacé à la main par l'utilisateur (PLAN Phase 5, reprise d'une
+    production inachevée). forcer=True régénère tout, utilisé quand un réglage affectant
+    le script (donc les visuels) a changé."""
     chemins: dict[int, Path] = {}
     for plan in plans:
         chemin = dossier / f"image_plan_{plan.numero}.png"
-        generer_image(plan.visuel, chemin)
+        if forcer or not chemin.exists():
+            generer_image(plan.visuel, chemin)
         chemins[plan.numero] = chemin
     return chemins
 
 
-def _montrer_et_demander(numero: int, chemin: Path, ouverture_disponible: bool) -> bool:
+def _montrer_et_demander(numero: int, chemin: Path, ouverture_disponible: bool) -> str:
     print(f"\nImage du plan {numero} : {chemin}")
     if ouverture_disponible:
         subprocess.run(["open", str(chemin)], check=False)
     else:
         print("(ouverture automatique indisponible — ouvre le fichier manuellement)")
-    reponse = input(f'Taper "accepter" pour valider l\'image du plan {numero}, autre chose pour refuser : ')
-    return reponse.strip().lower() == "accepter"
+    reponse = input(
+        f'Taper "accepter" pour valider l\'image du plan {numero}, '
+        '"tout accepter" pour valider celle-ci et toutes les suivantes sans redemander, '
+        "autre chose pour refuser : "
+    )
+    return reponse.strip().lower()
 
 
 def valider_et_regenerer_images(plans: list[Plan], chemins_images: dict[int, Path]) -> bool:
     """Montre chaque image et exige une réponse "accepter" explicite (toute autre réponse,
-    y compris vide, vaut refus). Une image refusée est régénérée — même filtre de sécurité,
-    même validation — au plus MAX_REGENERATIONS_IMAGE fois pour ce plan avant d'abandonner
-    toute la production."""
+    y compris vide, vaut refus) — "tout accepter" valide l'image courante et toutes les
+    suivantes sans redemander (PLAN Phase 5). Une image refusée est régénérée — même
+    filtre de sécurité, même validation — au plus MAX_REGENERATIONS_IMAGE fois pour ce
+    plan avant d'abandonner toute la production."""
     plans_par_numero = {plan.numero: plan for plan in plans}
     ouverture_disponible = shutil.which("open") is not None
+    tout_accepter = False
 
     for numero in sorted(chemins_images):
         essais = 0
-        while not _montrer_et_demander(numero, chemins_images[numero], ouverture_disponible):
+        while True:
+            if tout_accepter:
+                accepte = True
+            else:
+                reponse = _montrer_et_demander(numero, chemins_images[numero], ouverture_disponible)
+                if reponse == "tout accepter":
+                    tout_accepter = True
+                accepte = reponse in ("accepter", "tout accepter")
+            if accepte:
+                break
             if essais >= MAX_REGENERATIONS_IMAGE:
                 print(
                     f"\nImage du plan {numero} refusée après {essais} régénération(s). "

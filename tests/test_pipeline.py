@@ -58,20 +58,25 @@ def test_valider_le_script_produit_une_video_et_affiche_le_chemin(tmp_path, caps
     assert script_sauvegarde[1]["texte"].startswith("Un autre plan ")
 
 
-def test_deux_productions_du_meme_sujet_ne_s_ecrasent_pas(tmp_path, monkeypatch):
+def test_relancer_le_meme_sujet_deja_termine_ne_produit_pas_une_deuxieme_video(tmp_path, capsys, monkeypatch):
+    # PLAN Phase 5 (P5-C3) : remplace l'ancien comportement (toujours une nouvelle vidéo)
+    # — une production déjà terminée pour ce sujet n'est jamais régénérée ni écrasée par
+    # une simple relance ; --nouveau reste disponible pour forcer une vraie 2e production
+    # (voir test_p5_reprise.py::test_nouveau_force_une_nouvelle_production_meme_sujet_termine).
     monkeypatch.setattr("fabrique.workdir.OUTPUT_ROOT", tmp_path)
 
     with ExitStack() as pile:
         for p in _patches_bout_en_bout():
             pile.enter_context(p)
-
         from fabrique.cli import main
 
         main(["--sujet", "même sujet"])
-        main(["--sujet", "même sujet"])
+        code = main(["--sujet", "même sujet"])
 
+    assert code == 0
+    assert "déjà terminée" in capsys.readouterr().out
     fichiers_produits = list(tmp_path.glob("*/video.mp4"))
-    assert len(fichiers_produits) == 2
+    assert len(fichiers_produits) == 1
 
 
 def test_abandonner_le_script_ne_produit_aucune_video(tmp_path, capsys, monkeypatch):

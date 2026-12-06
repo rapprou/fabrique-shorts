@@ -1,5 +1,7 @@
 import argparse
 import sys
+from dataclasses import dataclass, field
+from pathlib import Path
 
 from fabrique import config, workdir
 from fabrique.images import generer_images_pour_plans, valider_et_regenerer_images
@@ -8,6 +10,7 @@ from fabrique.music import choisir_musique
 from fabrique.script import (
     ScriptTronqueError,
     afficher_script,
+    charger_script,
     corriger_script_mots,
     corriger_script_pour_duree,
     demander_validation,
@@ -48,6 +51,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument(
         "--lister-voix", action="store_true", help="Affiche la liste des voix disponibles et quitte."
+    )
+    parser.add_argument(
+        "--nouveau",
+        action="store_true",
+        help="Force un nouveau dossier même si une production inachevée correspond au sujet.",
     )
     args = parser.parse_args(argv)
     if not args.lister_voix and not args.sujet:
@@ -169,6 +177,157 @@ def _obtenir_script_valide(sujet: str, duree: float, langue: str = config.LANGUE
     return _valider_script(plans, sujet, duree, avertissement, mots_par_seconde=debit, langue=langue)
 
 
+@dataclass
+class DecisionDossier:
+    """Résultat de la recherche d'une production existante pour ce sujet (PLAN Phase 5).
+    action : "nouveau" (aucune production utilisable trouvée, ou terminée avec des
+    réglages différents — jamais écrasée, une nouvelle est créée) ; "termine" (production
+    déjà terminée avec les mêmes réglages, rien à faire) ; "reprise" (dossier inachevé à
+    compléter, éventuellement après confirmation si des réglages diffèrent)."""
+
+    action: str
+    dossier: Path | None = None
+    regenerer_script: bool = False
+    regenerer_voix: bool = False
+    champs_modifies: list[str] = field(default_factory=list)
+    nb_candidats: int = 0
+
+
+def _comparer_reglages(
+    reglages: dict | None, duree_visee: float, langue: str, voix: str
+) -> tuple[list[str], bool, bool]:
+    """Compare les réglages mémorisés à ceux demandés. Retourne (champs_modifies,
+    regenerer_script, regenerer_voix). Un dossier ancien sans reglages.json n'a rien à
+    comparer : traité comme identique, sans jamais déclencher d'annonce ni de
+    confirmation ("les anciens dossiers sans reglages.json restent reprenables, sans erreur")."""
+    if reglages is None:
+        return [], False, False
+
+    champs_modifies: list[str] = []
+    regenerer_script = False
+    if reglages.get("duree_visee") != duree_visee:
+        champs_modifies.append(f"durée ({reglages.get('duree_visee')}s → {duree_visee:.0f}s)")
+        regenerer_script = True
+    if reglages.get("langue") != langue:
+        champs_modifies.append(f"langue ({reglages.get('langue')} → {langue})")
+        regenerer_script = True
+    if reglages.get("voix") != voix:
+        champs_modifies.append(f"voix ({reglages.get('voix')} → {voix})")
+    regenerer_voix = regenerer_script or reglages.get("voix") != voix
+
+    return champs_modifies, regenerer_script, regenerer_voix
+
+
+def _decider_dossier(sujet: str, duree_visee: float, langue: str, voix: str, nouveau: bool) -> DecisionDossier:
+    if nouveau:
+        return DecisionDossier(action="nouveau")
+
+    candidats = workdir.trouver_dossiers_pour_sujet(sujet)
+    if not candidats:
+        return DecisionDossier(action="nouveau")
+
+    plus_recent = candidats[0]
+    reglages = workdir.charger_reglages(plus_recent)
+    champs_modifies, regenerer_script, regenerer_voix = _comparer_reglages(reglages, duree_visee, langue, voix)
+    identiques = not champs_modifies
+
+    if (plus_recent / workdir.VIDEO_FILENAME).exists():
+        if identiques:
+            return DecisionDossier(action="termine", dossier=plus_recent)
+        # Une vidéo déjà terminée n'est jamais écrasée, même avec des réglages différents :
+        # une nouvelle production complète est créée à côté, jamais à la place. C'est
+        # quand même un nouvel appel payant déclenché par un changement de réglage :
+        # annonce + confirmation s'appliquent ici aussi (main() les déclenche quand
+        # action="nouveau" ET champs_modifies est non vide).
+        return DecisionDossier(
+            action="nouveau", dossier=plus_recent, champs_modifies=champs_modifies, nb_candidats=len(candidats)
+        )
+
+    return DecisionDossier(
+        action="reprise",
+        dossier=plus_recent,
+        regenerer_script=regenerer_script,
+        regenerer_voix=regenerer_voix,
+        champs_modifies=champs_modifies,
+        nb_candidats=len(candidats),
+    )
+
+
+def _poursuivre_production(
+    sujet: str,
+    plans,
+    dossier: Path,
+    duree_visee: float,
+    langue: str,
+    voix: str,
+    forcer_voix: bool,
+    forcer_images: bool,
+) -> int:
+    log_etape("Génération de la voix off...")
+    chemins_voix = generer_voix_pour_plans(plans, dossier, voix, forcer=forcer_voix)
+    duree_mesuree = sum(duree_audio(chemin) for chemin in chemins_voix.values())
+    tolerance = config.tolerance_duree_secondes(duree_visee)
+
+    if abs(duree_mesuree - duree_visee) > tolerance:
+        # Débit réel de CE script avec CETTE voix (mots / secondes mesurées), utilisé
+        # pour la correction, l'estimation affichée et le contrôle avant affichage
+        # pendant le reste de cette production — plutôt que le débit générique
+        # MOTS_PAR_SECONDE, qui peut sous- ou sur-estimer nettement une voix donnée.
+        debit_mesure = nb_mots_total(plans) / duree_mesuree
+        log_etape(
+            f"Durée mesurée {duree_mesuree:.1f}s hors tolérance "
+            f"(visée {duree_visee:.0f}s ± {tolerance:.1f}s) — correction du script..."
+        )
+        plans_corriges, avertissement = _script_fiable(
+            lambda: corriger_script_pour_duree(sujet, plans, duree_visee, duree_mesuree, langue),
+            sujet,
+            duree_visee,
+            mots_par_seconde=debit_mesure,
+            langue=langue,
+        )
+        plans = _valider_script(
+            plans_corriges, sujet, duree_visee, avertissement, mots_par_seconde=debit_mesure, langue=langue
+        )
+        if plans is None:
+            print("Production abandonnée, aucun fichier n'a été produit.")
+            return 0
+        sauvegarder_script(plans, dossier)
+        forcer_images = True  # le script a changé (correction de durée) : les anciennes images sont invalides
+
+        log_etape("Génération de la voix off (après correction)...")
+        chemins_voix = generer_voix_pour_plans(plans, dossier, voix, forcer=True)
+        duree_mesuree = sum(duree_audio(chemin) for chemin in chemins_voix.values())
+
+        if abs(duree_mesuree - duree_visee) > tolerance:
+            print(
+                f"Erreur — la durée reste hors tolérance après correction "
+                f"({duree_mesuree:.1f}s pour une cible de {duree_visee:.0f}s ± {tolerance:.1f}s). "
+                "Aucune vidéo n'a été produite.",
+                file=sys.stderr,
+            )
+            return 1
+
+    log_etape("Génération des images...")
+    chemins_images = generer_images_pour_plans(plans, dossier, forcer=forcer_images)
+
+    log_etape("Validation des images...")
+    if not valider_et_regenerer_images(plans, chemins_images):
+        print("Production arrêtée : au moins une image a été refusée. Aucune vidéo n'a été produite.")
+        return 0
+
+    log_etape("Sélection de la musique...")
+    chemin_musique = choisir_musique()
+    if chemin_musique is None:
+        log_etape("Aucun morceau trouvé dans assets/music/ — la vidéo sera produite sans musique.")
+
+    log_etape("Assemblage de la vidéo...")
+    chemin_sortie = dossier / workdir.VIDEO_FILENAME
+    assembler_video(plans, chemins_images, chemins_voix, chemin_musique, chemin_sortie)
+
+    print(f"\nVidéo produite : {chemin_sortie}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
 
@@ -198,81 +357,98 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     try:
+        decision = _decider_dossier(sujet, duree_visee, args.langue, args.voix, args.nouveau)
+
+        if decision.action == "termine":
+            print(f"Production déjà terminée pour ce sujet : {decision.dossier / workdir.VIDEO_FILENAME}")
+            return 0
+
+        if decision.action == "reprise":
+            if workdir.est_verrouille(decision.dossier):
+                print(
+                    f"Erreur — le dossier {decision.dossier} est déjà utilisé par un autre lancement en cours. "
+                    "Réessaie plus tard, ou utilise --nouveau pour démarrer une nouvelle production.",
+                    file=sys.stderr,
+                )
+                return 1
+
+            if decision.nb_candidats > 1:
+                log_etape(
+                    f"{decision.nb_candidats} dossiers inachevés trouvés pour ce sujet — "
+                    f"reprise du plus récent : {decision.dossier}"
+                )
+            else:
+                log_etape(f"Reprise du dossier inachevé : {decision.dossier}")
+
+            if decision.champs_modifies:
+                quoi = "le script, la voix et les images" if decision.regenerer_script else "la voix"
+                print(
+                    f"\nRéglages différents du dossier existant ({', '.join(decision.champs_modifies)}) : "
+                    f"{quoi} seront régénérés, avant tout nouvel appel payant.\n"
+                )
+                reponse = input("Continuer et régénérer ? (o/n) ").strip().lower()
+                if reponse != "o":
+                    print("Production abandonnée, aucun fichier n'a été modifié.")
+                    return 0
+
+            with workdir.verrouiller(decision.dossier):
+                dossier = decision.dossier
+                if decision.regenerer_script:
+                    plans = _obtenir_script_valide(sujet, duree_visee, args.langue)
+                    if plans is None:
+                        print("Production abandonnée, aucun fichier n'a été modifié.")
+                        return 0
+                    sauvegarder_script(plans, dossier)
+                else:
+                    plans = charger_script(dossier)
+                workdir.sauvegarder_reglages(dossier, sujet, duree_visee, args.langue, args.voix)
+                return _poursuivre_production(
+                    sujet,
+                    plans,
+                    dossier,
+                    duree_visee,
+                    args.langue,
+                    args.voix,
+                    forcer_voix=decision.regenerer_voix,
+                    forcer_images=decision.regenerer_script,
+                )
+
+        # decision.action == "nouveau" : soit rien ne correspond à ce sujet, soit
+        # --nouveau a été demandé explicitement (déjà sans confirmation, filtré en tête
+        # de _decider_dossier), soit une vidéo déjà terminée existe avec des réglages
+        # différents (champs_modifies non vide) — ce dernier cas reste un nouvel appel
+        # payant déclenché par un changement de réglage : même annonce + confirmation
+        # que pour une reprise, avant tout appel fournisseur.
+        if decision.champs_modifies:
+            print(
+                f"\nUne production terminée existe déjà avec d'autres réglages "
+                f"({', '.join(decision.champs_modifies)}) : {decision.dossier / workdir.VIDEO_FILENAME}\n"
+                "Une NOUVELLE production complète sera créée à côté (script, voix, images : "
+                "appels payants). La vidéo existante reste intacte.\n"
+            )
+            reponse = input("Continuer ? (o/n) ").strip().lower()
+            if reponse != "o":
+                print("Production abandonnée, aucun fichier n'a été créé.")
+                return 0
+
         plans = _obtenir_script_valide(sujet, duree_visee, args.langue)
         if plans is None:
             print("Production abandonnée, aucun fichier n'a été produit.")
             return 0
 
         dossier = workdir.create_workdir(sujet)
-        sauvegarder_script(plans, dossier)
-
-        log_etape("Génération de la voix off...")
-        chemins_voix = generer_voix_pour_plans(plans, dossier, args.voix)
-        duree_mesuree = sum(duree_audio(chemin) for chemin in chemins_voix.values())
-        tolerance = config.tolerance_duree_secondes(duree_visee)
-
-        if abs(duree_mesuree - duree_visee) > tolerance:
-            # Débit réel de CE script avec CETTE voix (mots / secondes mesurées), utilisé
-            # pour la correction, l'estimation affichée et le contrôle avant affichage
-            # pendant le reste de cette production — plutôt que le débit générique
-            # MOTS_PAR_SECONDE, qui peut sous- ou sur-estimer nettement une voix donnée.
-            debit_mesure = nb_mots_total(plans) / duree_mesuree
-            log_etape(
-                f"Durée mesurée {duree_mesuree:.1f}s hors tolérance "
-                f"(visée {duree_visee:.0f}s ± {tolerance:.1f}s) — correction du script..."
-            )
-            plans_corriges, avertissement = _script_fiable(
-                lambda: corriger_script_pour_duree(sujet, plans, duree_visee, duree_mesuree, args.langue),
-                sujet,
-                duree_visee,
-                mots_par_seconde=debit_mesure,
-                langue=args.langue,
-            )
-            plans = _valider_script(
-                plans_corriges, sujet, duree_visee, avertissement, mots_par_seconde=debit_mesure, langue=args.langue
-            )
-            if plans is None:
-                print("Production abandonnée, aucun fichier n'a été produit.")
-                return 0
+        with workdir.verrouiller(dossier):
             sauvegarder_script(plans, dossier)
-
-            log_etape("Génération de la voix off (après correction)...")
-            chemins_voix = generer_voix_pour_plans(plans, dossier, args.voix)
-            duree_mesuree = sum(duree_audio(chemin) for chemin in chemins_voix.values())
-
-            if abs(duree_mesuree - duree_visee) > tolerance:
-                print(
-                    f"Erreur — la durée reste hors tolérance après correction "
-                    f"({duree_mesuree:.1f}s pour une cible de {duree_visee:.0f}s ± {tolerance:.1f}s). "
-                    "Aucune vidéo n'a été produite.",
-                    file=sys.stderr,
-                )
-                return 1
-
-        log_etape("Génération des images...")
-        chemins_images = generer_images_pour_plans(plans, dossier)
-
-        log_etape("Validation des images...")
-        if not valider_et_regenerer_images(plans, chemins_images):
-            print(
-                "Production arrêtée : au moins une image a été refusée. Aucune vidéo n'a été produite."
+            workdir.sauvegarder_reglages(dossier, sujet, duree_visee, args.langue, args.voix)
+            return _poursuivre_production(
+                sujet, plans, dossier, duree_visee, args.langue, args.voix, forcer_voix=False, forcer_images=False
             )
-            return 0
-
-        log_etape("Sélection de la musique...")
-        chemin_musique = choisir_musique()
-        if chemin_musique is None:
-            log_etape("Aucun morceau trouvé dans assets/music/ — la vidéo sera produite sans musique.")
-
-        log_etape("Assemblage de la vidéo...")
-        chemin_sortie = dossier / "video.mp4"
-        assembler_video(plans, chemins_images, chemins_voix, chemin_musique, chemin_sortie)
-
-        print(f"\nVidéo produite : {chemin_sortie}")
-        return 0
 
     except FournisseurError as exc:
         log_erreur(exc)
+        return 1
+    except workdir.DossierVerrouilleError as exc:
+        print(f"Erreur — {exc}", file=sys.stderr)
         return 1
 
 

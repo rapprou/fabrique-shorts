@@ -160,7 +160,11 @@ Le zoom lent (« Ken Burns ») de l'image, présent depuis la Phase 1, est retir
 
 ### Ce qu'on livre
 
-Relancer la production sur un sujet déjà commencé reprend le parcours inachevé en réutilisant les fichiers déjà présents dans le dossier de travail, et ne régénère que ce qui manque ou a été supprimé manuellement. Si la voix, la durée ou la langue demandée diffère du dossier existant, l'outil annonce ce qui va être régénéré avant de poursuivre et attend confirmation. Une vidéo déjà terminée n'est jamais écrasée par une relance.
+Relancer la commande sur un sujet déjà commencé retrouve automatiquement le dossier inachevé le plus récent pour ce sujet (comparé au sujet exact mémorisé, pas seulement au nom de dossier) et reprend le parcours en réutilisant les fichiers déjà présents — script, voix, images acceptées ou remplacées à la main — en ne régénérant que ce qui manque ou a été supprimé manuellement. `--nouveau` force la création d'un nouveau dossier même si un dossier inachevé correspond. Si plusieurs dossiers inachevés correspondent au sujet, l'outil annonce lequel est repris.
+
+Les réglages de la production (durée, langue, voix) sont mémorisés dans un petit fichier `reglages.json` à côté de `script.json`. Si la voix, la durée ou la langue demandée diffère de ces réglages, l'outil annonce ce qui va être régénéré avant tout nouvel appel payant et attend confirmation : un changement de voix seule ne régénère que la voix (script et images réutilisés) ; un changement de durée ou de langue régénère le script, puis la voix et les images qui en dépendent. Les dossiers créés avant cette phase, sans `reglages.json`, restent repris sans erreur ni confirmation (rien à comparer). Une vidéo déjà terminée n'est jamais écrasée par une relance, même avec des réglages différents : une nouvelle production est alors créée à côté.
+
+Chaque image présente dans le dossier repris est revalidée par l'utilisateur comme à la première production — y compris si elle a été remplacée à la main — plutôt que supposée acceptée du seul fait d'exister ; une option « tout accepter » permet de valider l'image courante et toutes les suivantes sans redemander à chaque fois. Un seul processus à la fois travaille sur un dossier donné (verrou posé pendant toute la production) : une reprise ne touche jamais un dossier déjà en cours d'écriture par un autre lancement.
 
 ### Critères d'acceptation
 
@@ -169,10 +173,16 @@ Relancer la production sur un sujet déjà commencé reprend le parcours inachev
 - [ ] **P5-C3** : l'utilisateur relance une production déjà terminée sans rien changer, aucun fichier n'est régénéré et la vidéo existante n'est pas modifiée.
 - [ ] **P5-C4** : l'utilisateur relance une production inachevée en demandant une voix, une durée ou une langue différente de celle du dossier existant, il voit un message listant ce qui va être régénéré avant de pouvoir confirmer.
 - [ ] **P5-C5** : l'utilisateur refuse la confirmation de régénération, aucun fichier n'est modifié ni aucun fournisseur appelé.
+- [ ] **P5-C6** : lors de la validation des images d'une reprise, l'utilisateur répond « tout accepter », l'image courante et toutes les suivantes sont validées sans qu'on les lui redemande une par une.
+- [ ] **P5-C7** : l'utilisateur lance une commande alors qu'un autre lancement travaille déjà sur le dossier inachevé correspondant à ce sujet, il voit un message clair et aucun fichier n'est touché.
 
 ### Invariants
 
-- Un fichier déjà présent dans le dossier de travail n'est jamais régénéré sans changement de réglage ou suppression explicite.
+- Un fichier déjà présent dans le dossier de travail n'est jamais régénéré sans changement de réglage ou suppression explicite — y compris une image remplacée par l'utilisateur lui-même.
+- Un dossier sans `reglages.json` (créé avant cette phase) reste repris sans erreur ; faute de réglages à comparer, aucune confirmation n'est demandée.
+- Toute image présente dans un dossier repris passe par la validation humaine avant l'assemblage, au même titre qu'une image nouvellement générée.
+- Une vidéo déjà terminée n'est jamais écrasée, quels que soient les réglages demandés à la relance.
+- Un seul processus à la fois travaille sur un dossier donné.
 
 ## Bloquée par
 
@@ -255,3 +265,4 @@ La position verticale du bandeau de sous-titres devient un réglage par vidéo (
 - **Images avec texte/chiffres/logo parasites** (test réel du 2026-12-05, Phase 2, 60 s ; reconfirmé le 2026-12-06, Phase 4, 35 s) — **corrigé et reconfirmé par un nouvel essai réel du 2026-12-06 (branche `feat/images-propres`, 33 s)** : plus aucun texte, chiffre ni logo sur les 4 images produites. Cause racine confirmée : la consigne VISUEL et le gabarit d'image nommaient des objets dont l'essence porte du texte (« écran », « document », « facture »…) ; retirés (voir invariants Phase 1).
 - **Objets inventés hors sujet** (reconfirmé le 2026-12-06 sur le même essai réel, après le correctif ci-dessus) : le modèle remplace parfois un pictogramme demandé par un objet non lié au sujet — ex. VISUEL « pictogramme de coche verte » rendu comme une voiture, VISUEL « loupe » rendu comme un tube/cylindre. Aucun VISUEL ne mentionne ces objets : ce n'est pas un défaut de consigne, c'est une **limite connue de Flux schnell** (modèle distillé pour la vitesse, adhérence au prompt limitée, pas de `negative_prompt` disponible pour les exclure explicitement). **Décision (2026-12-06) : pas d'OCR, pas de correctif de prompt supplémentaire pour ce défaut — la validation humaine (refus + régénération, déjà en place) suffit à l'arrêter avant l'assemblage.** Un modèle plus fidèle (Flux dev, ~8,3× plus cher — voir investigation du 2026-12-06) reste une option à revoir seulement si le budget de 0,20 €/vidéo évolue ; non retenue pour l'instant.
 - **Signaler la raison d'un refus d'image** (amélioration possible) : aujourd'hui, refuser une image lors de la validation humaine n'enregistre pas pourquoi (objet inventé hors sujet, texte/logo parasite, autre). Consigner cette raison aiderait à quantifier la fréquence du défaut ci-dessus dans la durée.
+- **Message « N dossiers inachevés trouvés » bruyant avec d'anciens essais** (constaté le 2026-12-06, Phase 5, essais réels de reprise) : `trouver_dossiers_pour_sujet` retrouve tous les dossiers inachevés pour un sujet, y compris de vieux essais de développement jamais nettoyés — le message annonçant combien de dossiers correspondent devient bruyant/peu lisible une fois `output/` chargé d'historique. Amélioration possible à prévoir plus tard : ignorer les dossiers inachevés au-delà d'une certaine ancienneté, ou ne compter que ceux du jour, sans changer le choix du plus récent (déjà correct).

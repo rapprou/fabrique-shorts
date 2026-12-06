@@ -51,7 +51,15 @@
 | P4-C4 | Texte intégralement lisible dans le temps, sans saut ni répétition | `tests/test_mise_en_page.py::test_decouper_en_segments_couvre_tout_le_texte_sans_saut_ni_repetition` |
 | P4-C5 | Sujet du visuel jamais rogné, quelle que soit sa position | `tests/test_mise_en_page.py::test_plan_en_clip_ne_rogne_jamais_le_sujet_de_image` + `test_dimensions_contenues_*` + confirmé en réel |
 
-Couverture : 29/29 parcours (Phase 1 + Phase 2 + Phase 3 + Phase 4).
+| P5-C1 | Reprise après interruption → script et voix réutilisés, non régénérés | `tests/test_p5_reprise.py::test_p5_c1_reprend_script_et_voix_sans_les_regenerer` + confirmé en réel (voir ci-dessous) |
+| P5-C2 | Image supprimée → seule cette image régénérée | `tests/test_p5_reprise.py::test_p5_c2_image_supprimee_est_seule_regeneree` + `tests/test_images.py::test_generer_images_pour_plans_saute_un_fichier_deja_present` |
+| P5-C3 | Production déjà terminée, réglages inchangés → arrêt immédiat, vidéo intacte | `tests/test_p5_reprise.py::test_p5_c3_production_deja_terminee_arrete_immediatement` + `tests/test_pipeline.py::test_relancer_le_meme_sujet_deja_termine_ne_produit_pas_une_deuxieme_video` + confirmé en réel |
+| P5-C4 | Réglage différent → annonce de ce qui sera régénéré avant confirmation | `tests/test_p5_reprise.py::test_p5_c4_voix_differente_annonce_et_regenere_seulement_la_voix` + `test_p5_c4_langue_differente_regenere_script_voix_et_images` + `test_production_terminee_avec_reglages_differents_annonce_et_demande_confirmation` + confirmé en réel |
+| P5-C5 | Confirmation refusée → rien modifié, aucun fournisseur appelé | `tests/test_p5_reprise.py::test_p5_c5_confirmation_refusee_narrete_sans_rien_modifier` + `test_production_terminee_avec_reglages_differents_refus_narrete_sans_rien_appeler` + confirmé en réel |
+| P5-C6 | « Tout accepter » valide l'image courante et les suivantes sans redemander | `tests/test_images.py::test_tout_accepter_valide_limage_courante_et_les_suivantes_sans_redemander` + confirmé en réel |
+| P5-C7 | Dossier verrouillé par un autre lancement → refus avec message clair | `tests/test_p5_reprise.py::test_dossier_verrouille_refuse_la_reprise` |
+
+Couverture : 36/36 parcours (Phase 1 + Phase 2 + Phase 3 + Phase 4 + Phase 5).
 
 ### Invariants de sécurité des images (Phase 1, vérifiés avec la Phase 2)
 
@@ -85,6 +93,17 @@ Couverture : 29/29 parcours (Phase 1 + Phase 2 + Phase 3 + Phase 4).
 | Sujet du visuel jamais rogné ni déformé | `tests/test_mise_en_page.py::test_dimensions_contenues_ne_depassent_jamais_la_zone` + `test_plan_en_clip_ne_rogne_jamais_le_sujet_de_image` |
 | Fond autour de l'image jamais un noir brut | `tests/test_mise_en_page.py::test_couleur_fond_image_repli_nest_jamais_noir_brut` + `tests/test_config.py::test_image_fond_couleur_secours_nest_jamais_noir_brut` |
 | Sécurité des images inchangée par la mise en page | inchangée (Phase 1/2, voir ci-dessus) — `fabrique/images.py` non modifié par la Phase 4 |
+
+### Invariants de reprise (Phase 5)
+
+| Invariant | Test |
+|---|---|
+| Un fichier déjà présent n'est jamais régénéré sans changement de réglage ou suppression explicite (y compris une image remplacée par l'utilisateur) | `tests/test_voice.py::test_generer_voix_pour_plans_saute_un_fichier_deja_present` + `tests/test_images.py::test_generer_images_pour_plans_saute_un_fichier_deja_present` + confirmé en réel (voir ci-dessous) |
+| Dossier sans reglages.json (ancien format) repris sans erreur ni confirmation | `tests/test_p5_reprise.py::test_dossier_sans_reglages_reste_reprenable_sans_erreur_ni_confirmation` |
+| Toute image d'un dossier repris passe par la validation humaine avant l'assemblage | `tests/test_p5_reprise.py::test_p5_c1_reprend_script_et_voix_sans_les_regenerer` (images toujours soumises à `valider_et_regenerer_images`) + confirmé en réel |
+| Vidéo déjà terminée jamais écrasée, quels que soient les réglages demandés | `tests/test_p5_reprise.py::test_production_terminee_avec_reglages_differents_annonce_et_demande_confirmation` + `test_nouveau_force_une_nouvelle_production_meme_sujet_termine` |
+| Un seul processus à la fois travaille sur un dossier donné | `tests/test_workdir.py::test_verrouiller_leve_si_deja_verrouille` + `tests/test_p5_reprise.py::test_dossier_verrouille_refuse_la_reprise` |
+| Aucun appel payant sans annonce quand un dossier existant aux réglages différents est en cause (reprise ou dossier terminé) | `tests/test_p5_reprise.py::test_production_terminee_avec_reglages_differents_refus_narrete_sans_rien_appeler` + audit des points d'entrée vers `_obtenir_script_valide` (voir commit `f8efce0`) |
 
 ### Test réel du 2026-12-05 (Phase 2)
 
@@ -132,6 +151,18 @@ Production réelle, branche `feat/images-propres` : 33 s demandées, 4 plans. Do
 - 4 images inspectées visuellement : **plus aucun texte, chiffre ni logo** sur les 4 images — correctif confirmé en conditions réelles.
 - Défaut restant constaté, distinct et non corrigé par ce correctif : deux objets inventés par le modèle sans rapport avec leur VISUEL — « pictogramme de coche verte » rendu comme une voiture (`image_plan_2.png`), « loupe » rendu comme un tube/cylindre (`image_plan_4.png`). Aucun des deux VISUEL ne mentionne ces objets ; limite connue de Flux schnell (adhérence au prompt), pas un défaut de consigne. Décision utilisateur : pas d'OCR, la validation humaine (refus + régénération) suffit — noté dans `docs/PLAN.md`.
 - Aucune image signalée par le filtre de sécurité fal.ai sur ce test.
+
+Ce test réel n'a pas été rejoué par cette vérification (aucun appel API payant effectué) ; il sert de preuve d'exécution en conditions réelles en complément de la suite mockée.
+
+### Test réel du 2026-12-06 (Phase 5, reprise)
+
+Trois essais réels, branche `feat/phase-5` :
+
+- **Reprise après interruption (Ctrl+C)** : dossier `output/20261206-181024-3-taches-a-automatiser-dans-une-petite-entreprise/` (15 s demandées, voix `fr-FR-Standard-B`, 2 plans). `script.json`, `voix_plan_1.mp3`, `voix_plan_2.mp3`, `image_plan_1.png` et `image_plan_2.png` portent tous l'horodatage **18:10:24-18:10:31** (premier essai, interrompu) ; seuls `reglages.json` (18:12:38, resauvegardé normalement à chaque lancement) et `video.mp4` (18:18:09) datent de la reprise — preuve directe qu'aucun fichier déjà présent n'a été régénéré (P5-C1, invariant). Les 2 images ont été revalidées avec « tout accepter » (P5-C6). Durée du `video.mp4` mesurée (`ffprobe`) : **18,62 s**, dans la plage attendue 10-20 s pour une cible de 15 s. Format confirmé 1080×1920.
+- **Production déjà terminée** : relance sans rien changer sur un dossier déjà terminé → arrêt immédiat annoncé, aucun nouveau dossier créé (confirmé : aucun dossier `output/` daté de ce test en dehors de celui ci-dessus) (P5-C3).
+- **Changement de voix sur dossier terminé** : annonce de ce qui serait régénéré + confirmation `o/n` ; réponse refusée → aucun appel, aucun nouveau dossier créé (P5-C4/C5, correctif du 2026-12-06 — voir `/investigue` précédent).
+
+Constat UX (sans impact sur les critères, noté dans `docs/PLAN.md`) : le message « N dossiers inachevés trouvés » devient bruyant une fois `output/` chargé de nombreux essais de développement — amélioration à prévoir plus tard.
 
 Ce test réel n'a pas été rejoué par cette vérification (aucun appel API payant effectué) ; il sert de preuve d'exécution en conditions réelles en complément de la suite mockée.
 

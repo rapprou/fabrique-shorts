@@ -70,6 +70,37 @@ def test_generer_voix_pour_plans_cree_un_fichier_par_plan(requests_post, tmp_pat
     assert all(chemin.exists() for chemin in chemins.values())
 
 
+@patch("fabrique.voice.config.GOOGLE_TTS_API_KEY", "fausse-cle")
+@patch("fabrique.voice.requests.post")
+def test_generer_voix_pour_plans_saute_un_fichier_deja_present(requests_post, tmp_path):
+    # PLAN Phase 5 (P5-C1/P5-C2) : un fichier déjà présent n'est jamais régénéré sans
+    # changement de réglage ou suppression explicite.
+    chemin_existant = tmp_path / "voix_plan_1.mp3"
+    chemin_existant.write_bytes(b"deja-la")
+    requests_post.return_value = _fausse_reponse_http(base64.b64encode(b"nouveau-audio").decode())
+    plans = [Plan(numero=1, texte="Un"), Plan(numero=2, texte="Deux")]
+
+    chemins = generer_voix_pour_plans(plans, tmp_path)
+
+    assert chemins[1].read_bytes() == b"deja-la"  # pas régénéré
+    assert chemins[2].read_bytes() == b"nouveau-audio"  # manquant -> généré
+    requests_post.assert_called_once()  # un seul appel, pour le plan 2 seulement
+
+
+@patch("fabrique.voice.config.GOOGLE_TTS_API_KEY", "fausse-cle")
+@patch("fabrique.voice.requests.post")
+def test_generer_voix_pour_plans_forcer_regenere_meme_si_present(requests_post, tmp_path):
+    chemin_existant = tmp_path / "voix_plan_1.mp3"
+    chemin_existant.write_bytes(b"ancien-audio")
+    requests_post.return_value = _fausse_reponse_http(base64.b64encode(b"nouveau-audio").decode())
+    plans = [Plan(numero=1, texte="Un")]
+
+    chemins = generer_voix_pour_plans(plans, tmp_path, forcer=True)
+
+    assert chemins[1].read_bytes() == b"nouveau-audio"
+    requests_post.assert_called_once()
+
+
 def test_lister_voix_retourne_une_liste_courte_et_non_vide():
     voix = lister_voix()
     assert 1 <= len(voix) <= 10
