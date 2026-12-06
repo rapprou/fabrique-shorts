@@ -1,5 +1,7 @@
+from fabrique import config
 from fabrique.config import (
     budget_mots,
+    couleur_rgb_depuis_hex,
     max_tokens_script,
     mots_par_seconde,
     nb_plans_cible,
@@ -7,6 +9,24 @@ from fabrique.config import (
     nb_plans_pour_mots,
     tolerance_duree_secondes,
 )
+
+
+def test_couleur_rgb_depuis_hex_decode_correctement():
+    assert couleur_rgb_depuis_hex("#1A2B3C") == (26, 43, 60)
+
+
+def test_couleur_rgb_depuis_hex_accepte_sans_diese():
+    assert couleur_rgb_depuis_hex("000000") == (0, 0, 0)
+
+
+def test_sous_titre_couleur_bandeau_valeur_par_defaut_sombre():
+    r, g, b = couleur_rgb_depuis_hex(config.SOUS_TITRE_COULEUR_BANDEAU)
+    assert max(r, g, b) <= 40  # sombre
+
+
+def test_image_fond_couleur_secours_nest_jamais_noir_brut():
+    # Contrainte explicite : le fond de repli ne doit jamais être un noir brut.
+    assert couleur_rgb_depuis_hex(config.IMAGE_FOND_COULEUR_SECOURS) != (0, 0, 0)
 
 
 def test_tolerance_plancher_5_secondes_pour_les_durees_courtes():

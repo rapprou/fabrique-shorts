@@ -33,7 +33,19 @@ MOTS_PAR_SECONDE = MOTS_PAR_SECONDE_PAR_LANGUE["fr"]  # rétrocompatibilité, us
 SECONDES_PAR_PLAN = 4
 
 SOUS_TITRE_MARGE_BASSE_PX = int(os.environ.get("SOUS_TITRE_MARGE_BASSE_PX", "350"))
-SOUS_TITRE_OPACITE_BANDEAU = float(os.environ.get("SOUS_TITRE_OPACITE_BANDEAU", "0.45"))
+# Couleur pleine (PLAN Phase 4) : les zones image et sous-titre ne se chevauchant plus,
+# une opacité n'a plus de sens (rien en dessous à travers quoi voir) — remplace
+# l'ancienne SOUS_TITRE_OPACITE_BANDEAU.
+SOUS_TITRE_COULEUR_BANDEAU = os.environ.get("SOUS_TITRE_COULEUR_BANDEAU", "#000000")
+# Fond autour de l'image réduite dans sa zone (PLAN Phase 4), utilisé seulement quand
+# l'image n'a pas de couleur dominante simple (voir fabrique.video._couleur_fond_image) —
+# jamais un noir brut, par choix explicite.
+IMAGE_FOND_COULEUR_SECOURS = os.environ.get("IMAGE_FOND_COULEUR_SECOURS", "#2E2E2E")
+
+
+def couleur_rgb_depuis_hex(valeur: str) -> tuple[int, int, int]:
+    valeur = valeur.lstrip("#")
+    return tuple(int(valeur[i : i + 2], 16) for i in (0, 2, 4))
 
 LANGUE_PAR_DEFAUT = "fr"
 LANGUES_DISPONIBLES = ("fr", "es")
