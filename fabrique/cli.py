@@ -193,6 +193,31 @@ class DecisionDossier:
     nb_candidats: int = 0
 
 
+def _comparer_reglages(
+    reglages: dict | None, duree_visee: float, langue: str, voix: str
+) -> tuple[list[str], bool, bool]:
+    """Compare les réglages mémorisés à ceux demandés. Retourne (champs_modifies,
+    regenerer_script, regenerer_voix). Un dossier ancien sans reglages.json n'a rien à
+    comparer : traité comme identique, sans jamais déclencher d'annonce ni de
+    confirmation ("les anciens dossiers sans reglages.json restent reprenables, sans erreur")."""
+    if reglages is None:
+        return [], False, False
+
+    champs_modifies: list[str] = []
+    regenerer_script = False
+    if reglages.get("duree_visee") != duree_visee:
+        champs_modifies.append(f"durée ({reglages.get('duree_visee')}s → {duree_visee:.0f}s)")
+        regenerer_script = True
+    if reglages.get("langue") != langue:
+        champs_modifies.append(f"langue ({reglages.get('langue')} → {langue})")
+        regenerer_script = True
+    if reglages.get("voix") != voix:
+        champs_modifies.append(f"voix ({reglages.get('voix')} → {voix})")
+    regenerer_voix = regenerer_script or reglages.get("voix") != voix
+
+    return champs_modifies, regenerer_script, regenerer_voix
+
+
 def _decider_dossier(sujet: str, duree_visee: float, langue: str, voix: str, nouveau: bool) -> DecisionDossier:
     if nouveau:
         return DecisionDossier(action="nouveau")
@@ -203,31 +228,20 @@ def _decider_dossier(sujet: str, duree_visee: float, langue: str, voix: str, nou
 
     plus_recent = candidats[0]
     reglages = workdir.charger_reglages(plus_recent)
-    # Dossier ancien sans reglages.json : rien à comparer, repris tel quel sans
-    # confirmation ("les anciens dossiers sans reglages.json restent reprenables, sans erreur").
-    identiques = reglages is None or (
-        reglages.get("duree_visee") == duree_visee and reglages.get("langue") == langue and reglages.get("voix") == voix
-    )
+    champs_modifies, regenerer_script, regenerer_voix = _comparer_reglages(reglages, duree_visee, langue, voix)
+    identiques = not champs_modifies
 
     if (plus_recent / workdir.VIDEO_FILENAME).exists():
         if identiques:
             return DecisionDossier(action="termine", dossier=plus_recent)
         # Une vidéo déjà terminée n'est jamais écrasée, même avec des réglages différents :
-        # une nouvelle production est créée à côté.
-        return DecisionDossier(action="nouveau")
-
-    champs_modifies: list[str] = []
-    regenerer_script = False
-    if reglages is not None and not identiques:
-        if reglages.get("duree_visee") != duree_visee:
-            champs_modifies.append(f"durée ({reglages.get('duree_visee')}s → {duree_visee:.0f}s)")
-            regenerer_script = True
-        if reglages.get("langue") != langue:
-            champs_modifies.append(f"langue ({reglages.get('langue')} → {langue})")
-            regenerer_script = True
-        if reglages.get("voix") != voix:
-            champs_modifies.append(f"voix ({reglages.get('voix')} → {voix})")
-    regenerer_voix = regenerer_script or (reglages is not None and reglages.get("voix") != voix)
+        # une nouvelle production complète est créée à côté, jamais à la place. C'est
+        # quand même un nouvel appel payant déclenché par un changement de réglage :
+        # annonce + confirmation s'appliquent ici aussi (main() les déclenche quand
+        # action="nouveau" ET champs_modifies est non vide).
+        return DecisionDossier(
+            action="nouveau", dossier=plus_recent, champs_modifies=champs_modifies, nb_candidats=len(candidats)
+        )
 
     return DecisionDossier(
         action="reprise",
@@ -399,7 +413,24 @@ def main(argv: list[str] | None = None) -> int:
                     forcer_images=decision.regenerer_script,
                 )
 
-        # decision.action == "nouveau"
+        # decision.action == "nouveau" : soit rien ne correspond à ce sujet, soit
+        # --nouveau a été demandé explicitement (déjà sans confirmation, filtré en tête
+        # de _decider_dossier), soit une vidéo déjà terminée existe avec des réglages
+        # différents (champs_modifies non vide) — ce dernier cas reste un nouvel appel
+        # payant déclenché par un changement de réglage : même annonce + confirmation
+        # que pour une reprise, avant tout appel fournisseur.
+        if decision.champs_modifies:
+            print(
+                f"\nUne production terminée existe déjà avec d'autres réglages "
+                f"({', '.join(decision.champs_modifies)}) : {decision.dossier / workdir.VIDEO_FILENAME}\n"
+                "Une NOUVELLE production complète sera créée à côté (script, voix, images : "
+                "appels payants). La vidéo existante reste intacte.\n"
+            )
+            reponse = input("Continuer ? (o/n) ").strip().lower()
+            if reponse != "o":
+                print("Production abandonnée, aucun fichier n'a été créé.")
+                return 0
+
         plans = _obtenir_script_valide(sujet, duree_visee, args.langue)
         if plans is None:
             print("Production abandonnée, aucun fichier n'a été produit.")

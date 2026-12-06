@@ -231,10 +231,11 @@ def test_nouveau_force_une_nouvelle_production_meme_sujet_termine(tmp_path, monk
     assert len(list(tmp_path.iterdir())) == 2
 
 
-def test_production_terminee_avec_reglages_differents_cree_une_nouvelle_production(tmp_path, monkeypatch):
-    # Une vidéo déjà terminée n'est jamais écrasée, même si les réglages diffèrent :
-    # une nouvelle production est créée à côté, sans confirmation (rien n'est régénéré
-    # "à la place" de quoi que ce soit).
+def test_production_terminee_avec_reglages_differents_annonce_et_demande_confirmation(tmp_path, capsys, monkeypatch):
+    # /investigue : une vidéo déjà terminée n'est jamais écrasée (une nouvelle production
+    # est créée à côté), mais c'est quand même un nouvel appel payant déclenché par un
+    # changement de réglage — l'annonce + confirmation s'applique ici aussi, comme pour
+    # une reprise, sauf --nouveau explicite (déjà sans confirmation, voir le test dédié).
     monkeypatch.setattr("fabrique.workdir.OUTPUT_ROOT", tmp_path)
     ancien = workdir.create_workdir("les abeilles", racine=tmp_path)
     sauvegarder_script(PLANS_EXEMPLE, ancien)
@@ -244,7 +245,7 @@ def test_production_terminee_avec_reglages_differents_cree_une_nouvelle_producti
     with (
         patch("fabrique.cli.generer_script", return_value=PLANS_EXEMPLE) as script_mock,
         patch("fabrique.cli.corriger_script_mots") as correction_mock,
-        patch("builtins.input") as input_mock,  # jamais appelé : pas de confirmation ici
+        patch("builtins.input", return_value="o") as input_mock,
         patch("fabrique.cli.demander_validation", return_value="v"),
         patch("fabrique.cli.generer_voix_pour_plans", return_value={1: tmp_path / "v.mp3"}),
         patch("fabrique.cli.duree_audio", return_value=15.0),
@@ -258,10 +259,61 @@ def test_production_terminee_avec_reglages_differents_cree_une_nouvelle_producti
         code = main(["--sujet", "les abeilles", "--duree", "15"])
 
     assert code == 0
-    script_mock.assert_called_once()
-    input_mock.assert_not_called()
+    sortie = capsys.readouterr().out
+    assert "terminée" in sortie
+    assert str(ancien / "video.mp4") in sortie
+    assert "intacte" in sortie
+    input_mock.assert_called_once()
+    script_mock.assert_called_once()  # appelé seulement après confirmation
     assert (ancien / "video.mp4").read_bytes() == b"video-finale"
     assert len(list(tmp_path.iterdir())) == 2
+
+
+def test_production_terminee_avec_reglages_differents_refus_narrete_sans_rien_appeler(tmp_path, capsys, monkeypatch):
+    monkeypatch.setattr("fabrique.workdir.OUTPUT_ROOT", tmp_path)
+    ancien = workdir.create_workdir("les abeilles", racine=tmp_path)
+    sauvegarder_script(PLANS_EXEMPLE, ancien)
+    workdir.sauvegarder_reglages(ancien, "les abeilles", 30, "fr", "fr-FR-Standard-A")
+    (ancien / "video.mp4").write_bytes(b"video-finale")
+
+    with (
+        patch("fabrique.cli.generer_script") as script_mock,
+        patch("builtins.input", return_value="n") as input_mock,
+        patch("fabrique.cli.generer_voix_pour_plans") as voix_mock,
+        patch("fabrique.cli.generer_images_pour_plans") as images_mock,
+    ):
+        from fabrique.cli import main
+
+        code = main(["--sujet", "les abeilles", "--duree", "15"])
+
+    assert code == 0
+    assert "abandonnée" in capsys.readouterr().out
+    input_mock.assert_called_once()
+    script_mock.assert_not_called()
+    voix_mock.assert_not_called()
+    images_mock.assert_not_called()
+    assert (ancien / "video.mp4").read_bytes() == b"video-finale"
+    assert len(list(tmp_path.iterdir())) == 1  # aucun nouveau dossier créé
+
+
+def test_production_terminee_avec_reglages_differents_reponse_vide_vaut_refus(tmp_path, monkeypatch):
+    monkeypatch.setattr("fabrique.workdir.OUTPUT_ROOT", tmp_path)
+    ancien = workdir.create_workdir("les abeilles", racine=tmp_path)
+    sauvegarder_script(PLANS_EXEMPLE, ancien)
+    workdir.sauvegarder_reglages(ancien, "les abeilles", 30, "fr", "fr-FR-Standard-A")
+    (ancien / "video.mp4").write_bytes(b"video-finale")
+
+    with (
+        patch("fabrique.cli.generer_script") as script_mock,
+        patch("builtins.input", return_value=""),
+    ):
+        from fabrique.cli import main
+
+        code = main(["--sujet", "les abeilles", "--duree", "15"])
+
+    assert code == 0
+    script_mock.assert_not_called()
+    assert len(list(tmp_path.iterdir())) == 1
 
 
 def test_plusieurs_dossiers_inacheves_annonce_lequel_est_repris(tmp_path, capsys, monkeypatch):
