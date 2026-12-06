@@ -4,7 +4,7 @@ from pathlib import Path
 
 from anthropic import Anthropic
 
-from fabrique import config
+from fabrique import config, erreurs
 from fabrique.logs import FournisseurError, log_etape
 
 MODELE = "claude-haiku-5-5"
@@ -65,15 +65,24 @@ def _est_tronque(plans: list[Plan], stop_reason: str) -> bool:
 
 
 def _appeler_anthropic(
-    sujet: str, duree: float, consigne_supplementaire: str = "", langue: str = config.LANGUE_PAR_DEFAUT
+    sujet: str,
+    duree: float,
+    consigne_supplementaire: str = "",
+    langue: str = config.LANGUE_PAR_DEFAUT,
+    accumulateur: list[tuple[int, int]] | None = None,
 ) -> tuple[str, str]:
+    """accumulateur (PLAN Phase 6) : si fourni, l'usage mesuré (tokens entrée/sortie) de
+    cet appel y est ajouté, pour être persisté dans cout.json par l'appelant une fois le
+    dossier de travail connu — voir fabrique.couts.deverser_script."""
     if not config.ANTHROPIC_API_KEY:
-        raise FournisseurError("Anthropic (script)", "génération du script", "ANTHROPIC_API_KEY manquante")
+        raise FournisseurError(
+            "Anthropic (script)", "génération du script", "ANTHROPIC_API_KEY manquante", categorie="cle_invalide"
+        )
 
     infos_langue = config.LANGUES[langue]
     client = Anthropic(api_key=config.ANTHROPIC_API_KEY)
-    try:
-        reponse = client.messages.create(
+    reponse = erreurs.appeler_avec_tentatives(
+        lambda: client.messages.create(
             model=MODELE,
             max_tokens=config.max_tokens_script(duree, langue),
             system=PROMPT_SYSTEME.format(
@@ -90,9 +99,10 @@ def _appeler_anthropic(
             # claude-haiku-5-5 réfléchit par défaut (bloc "thinking" avant le texte) ; inutile
             # pour un script court, et les tokens de réflexion grignoteraient max_tokens.
             thinking={"type": "disabled"},
-        )
-    except Exception as exc:  # erreurs réseau, clé invalide, quota, etc.
-        raise FournisseurError("Anthropic (script)", "génération du script", str(exc)) from exc
+        ),
+        "Anthropic (script)",
+        "génération du script",
+    )
 
     blocs_texte = [bloc.text for bloc in reponse.content if bloc.type == "text"]
     if not blocs_texte:
@@ -101,6 +111,8 @@ def _appeler_anthropic(
             "génération du script",
             f"aucun bloc texte dans la réponse (stop_reason={reponse.stop_reason})",
         )
+    if accumulateur is not None:
+        accumulateur.append((reponse.usage.input_tokens, reponse.usage.output_tokens))
     return "".join(blocs_texte), reponse.stop_reason
 
 
@@ -145,11 +157,14 @@ def _parser_plans(texte_brut: str) -> list[Plan]:
 
 
 def generer_script(
-    sujet: str, duree: float = config.DUREE_VISEE_SECONDES, langue: str = config.LANGUE_PAR_DEFAUT
+    sujet: str,
+    duree: float = config.DUREE_VISEE_SECONDES,
+    langue: str = config.LANGUE_PAR_DEFAUT,
+    accumulateur: list[tuple[int, int]] | None = None,
 ) -> list[Plan]:
     if not sujet or not sujet.strip():
         raise ValueError("Le sujet ne peut pas être vide.")
-    texte_brut, stop_reason = _appeler_anthropic(sujet, duree, langue=langue)
+    texte_brut, stop_reason = _appeler_anthropic(sujet, duree, langue=langue, accumulateur=accumulateur)
     plans = _parser_plans(texte_brut)
     if not plans:
         raise FournisseurError("Anthropic (script)", "génération du script", "réponse vide ou sans plan reconnaissable")
@@ -163,10 +178,11 @@ def reecrire_script(
     plans_precedents: list[Plan],
     duree: float = config.DUREE_VISEE_SECONDES,
     langue: str = config.LANGUE_PAR_DEFAUT,
+    accumulateur: list[tuple[int, int]] | None = None,
 ) -> list[Plan]:
     ancien = "\n".join(f"PLAN {p.numero}: {p.texte}" for p in plans_precedents)
     consigne = f"Le script précédent ne convenait pas, réécris-le entièrement :\n{ancien}"
-    texte_brut, stop_reason = _appeler_anthropic(sujet, duree, consigne, langue=langue)
+    texte_brut, stop_reason = _appeler_anthropic(sujet, duree, consigne, langue=langue, accumulateur=accumulateur)
     plans = _parser_plans(texte_brut)
     if not plans:
         raise FournisseurError("Anthropic (script)", "réécriture du script", "réponse vide ou sans plan reconnaissable")
@@ -226,6 +242,7 @@ def corriger_script_pour_duree(
     duree_visee: float,
     duree_mesuree: float,
     langue: str = config.LANGUE_PAR_DEFAUT,
+    accumulateur: list[tuple[int, int]] | None = None,
 ) -> list[Plan]:
     """Réécrit le script en indiquant le nombre de mots actuel et le nombre de mots visé
     (pas seulement "raccourcis"), pour que le nouveau texte vise plus précisément la durée
@@ -254,7 +271,9 @@ def corriger_script_pour_duree(
             f"{config.MOTS_MAX_PAR_PLAN} mots chacun :\n{ancien}"
         )
 
-    texte_brut, stop_reason = _appeler_anthropic(sujet, duree_visee, consigne, langue=langue)
+    texte_brut, stop_reason = _appeler_anthropic(
+        sujet, duree_visee, consigne, langue=langue, accumulateur=accumulateur
+    )
     plans = _parser_plans(texte_brut)
     if not plans:
         raise FournisseurError(
@@ -274,6 +293,7 @@ def corriger_script_mots(
     duree_visee: float,
     mots_par_seconde: float = config.MOTS_PAR_SECONDE,
     langue: str = config.LANGUE_PAR_DEFAUT,
+    accumulateur: list[tuple[int, int]] | None = None,
 ) -> list[Plan]:
     """Ajuste le script à partir du nombre de mots de la tentative précédente et de
     l'écart à combler (mots à ajouter ou à retirer), au lieu de repartir de zéro à
@@ -297,7 +317,9 @@ def corriger_script_mots(
             f"{config.MOTS_MAX_PAR_PLAN} mots chacun :\n{ancien}"
         )
 
-    texte_brut, stop_reason = _appeler_anthropic(sujet, duree_visee, consigne, langue=langue)
+    texte_brut, stop_reason = _appeler_anthropic(
+        sujet, duree_visee, consigne, langue=langue, accumulateur=accumulateur
+    )
     plans = _parser_plans(texte_brut)
     if not plans:
         raise FournisseurError(
