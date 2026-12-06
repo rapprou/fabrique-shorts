@@ -160,7 +160,11 @@ Le zoom lent (« Ken Burns ») de l'image, présent depuis la Phase 1, est retir
 
 ### Ce qu'on livre
 
-Relancer la production sur un sujet déjà commencé reprend le parcours inachevé en réutilisant les fichiers déjà présents dans le dossier de travail, et ne régénère que ce qui manque ou a été supprimé manuellement. Si la voix, la durée ou la langue demandée diffère du dossier existant, l'outil annonce ce qui va être régénéré avant de poursuivre et attend confirmation. Une vidéo déjà terminée n'est jamais écrasée par une relance.
+Relancer la commande sur un sujet déjà commencé retrouve automatiquement le dossier inachevé le plus récent pour ce sujet (comparé au sujet exact mémorisé, pas seulement au nom de dossier) et reprend le parcours en réutilisant les fichiers déjà présents — script, voix, images acceptées ou remplacées à la main — en ne régénérant que ce qui manque ou a été supprimé manuellement. `--nouveau` force la création d'un nouveau dossier même si un dossier inachevé correspond. Si plusieurs dossiers inachevés correspondent au sujet, l'outil annonce lequel est repris.
+
+Les réglages de la production (durée, langue, voix) sont mémorisés dans un petit fichier `reglages.json` à côté de `script.json`. Si la voix, la durée ou la langue demandée diffère de ces réglages, l'outil annonce ce qui va être régénéré avant tout nouvel appel payant et attend confirmation : un changement de voix seule ne régénère que la voix (script et images réutilisés) ; un changement de durée ou de langue régénère le script, puis la voix et les images qui en dépendent. Les dossiers créés avant cette phase, sans `reglages.json`, restent repris sans erreur ni confirmation (rien à comparer). Une vidéo déjà terminée n'est jamais écrasée par une relance, même avec des réglages différents : une nouvelle production est alors créée à côté.
+
+Chaque image présente dans le dossier repris est revalidée par l'utilisateur comme à la première production — y compris si elle a été remplacée à la main — plutôt que supposée acceptée du seul fait d'exister ; une option « tout accepter » permet de valider l'image courante et toutes les suivantes sans redemander à chaque fois. Un seul processus à la fois travaille sur un dossier donné (verrou posé pendant toute la production) : une reprise ne touche jamais un dossier déjà en cours d'écriture par un autre lancement.
 
 ### Critères d'acceptation
 
@@ -169,10 +173,16 @@ Relancer la production sur un sujet déjà commencé reprend le parcours inachev
 - [ ] **P5-C3** : l'utilisateur relance une production déjà terminée sans rien changer, aucun fichier n'est régénéré et la vidéo existante n'est pas modifiée.
 - [ ] **P5-C4** : l'utilisateur relance une production inachevée en demandant une voix, une durée ou une langue différente de celle du dossier existant, il voit un message listant ce qui va être régénéré avant de pouvoir confirmer.
 - [ ] **P5-C5** : l'utilisateur refuse la confirmation de régénération, aucun fichier n'est modifié ni aucun fournisseur appelé.
+- [ ] **P5-C6** : lors de la validation des images d'une reprise, l'utilisateur répond « tout accepter », l'image courante et toutes les suivantes sont validées sans qu'on les lui redemande une par une.
+- [ ] **P5-C7** : l'utilisateur lance une commande alors qu'un autre lancement travaille déjà sur le dossier inachevé correspondant à ce sujet, il voit un message clair et aucun fichier n'est touché.
 
 ### Invariants
 
-- Un fichier déjà présent dans le dossier de travail n'est jamais régénéré sans changement de réglage ou suppression explicite.
+- Un fichier déjà présent dans le dossier de travail n'est jamais régénéré sans changement de réglage ou suppression explicite — y compris une image remplacée par l'utilisateur lui-même.
+- Un dossier sans `reglages.json` (créé avant cette phase) reste repris sans erreur ; faute de réglages à comparer, aucune confirmation n'est demandée.
+- Toute image présente dans un dossier repris passe par la validation humaine avant l'assemblage, au même titre qu'une image nouvellement générée.
+- Une vidéo déjà terminée n'est jamais écrasée, quels que soient les réglages demandés à la relance.
+- Un seul processus à la fois travaille sur un dossier donné.
 
 ## Bloquée par
 
