@@ -45,7 +45,13 @@
 | P3-C3 | Sans langue précisée → script et voix restent en français | `tests/test_p3_c1_c4_langue.py::test_p3_c3_sans_langue_precisee_le_francais_reste_inchange` |
 | P3-C4 | Voix incohérente avec la langue demandée → refus avant tout appel payant | `tests/test_p3_c1_c4_langue.py::test_p3_c4_voix_incoherente_avec_la_langue_est_refusee_avant_tout_appel` |
 
-Couverture : 24/24 parcours (Phase 1 + Phase 2 + Phase 3).
+| P4-C1 | Sujet du visuel en bas de l'image → sous-titre ne le recouvre jamais | `tests/test_mise_en_page.py::test_plan_en_clip_zones_image_et_sous_titre_ne_se_chevauchent_pas` + confirmé en réel (voir ci-dessous) |
+| P4-C2 | Texte > 2 lignes → plusieurs sous-titres successifs ≤ 2 lignes | `tests/test_mise_en_page.py::test_decouper_en_segments_aucun_segment_ne_depasse_2_lignes` + `test_plan_en_clip_texte_long_affiche_plusieurs_segments_successifs` + confirmé en réel |
+| P4-C3 | Texte ≤ 2 lignes → un seul sous-titre sur toute la durée du plan | `tests/test_mise_en_page.py::test_decouper_en_segments_texte_court_tient_en_un_seul_segment` + `test_repartir_duree_un_seul_segment_recoit_toute_la_duree` |
+| P4-C4 | Texte intégralement lisible dans le temps, sans saut ni répétition | `tests/test_mise_en_page.py::test_decouper_en_segments_couvre_tout_le_texte_sans_saut_ni_repetition` |
+| P4-C5 | Sujet du visuel jamais rogné, quelle que soit sa position | `tests/test_mise_en_page.py::test_plan_en_clip_ne_rogne_jamais_le_sujet_de_image` + `test_dimensions_contenues_*` + confirmé en réel |
+
+Couverture : 29/29 parcours (Phase 1 + Phase 2 + Phase 3 + Phase 4).
 
 ### Invariants de sécurité des images (Phase 1, vérifiés avec la Phase 2)
 
@@ -67,6 +73,17 @@ Couverture : 24/24 parcours (Phase 1 + Phase 2 + Phase 3).
 | Lignes VISUEL toujours en français, quelle que soit la langue du script | `tests/test_script.py::test_generer_script_en_espagnol_impose_quand_meme_le_francais_pour_les_lignes_visuel` + confirmé en réel |
 | Cohérence langue/voix vérifiée avant tout appel fournisseur payant | `tests/test_voice.py::test_valider_coherence_langue_voix_refuse_une_voix_incoherente` + `tests/test_p3_c1_c4_langue.py::test_p3_c4_voix_incoherente_avec_la_langue_est_refusee_avant_tout_appel` |
 | Règles de sécurité des images identiques, indépendantes de la langue | inchangées (Phase 1/2, voir ci-dessus) — aucune consigne ni filtre spécifique à la langue dans `fabrique/images.py` |
+
+### Invariants de mise en page (Phase 4)
+
+| Invariant | Test |
+|---|---|
+| Aucun sous-titre n'excède 2 lignes | `tests/test_mise_en_page.py::test_decouper_en_segments_aucun_segment_ne_depasse_2_lignes` |
+| Un segment ne coupe jamais un mot | `tests/test_mise_en_page.py::test_decouper_en_segments_ne_coupe_jamais_un_mot` |
+| Zone image et zone sous-titre ne se chevauchent jamais | `tests/test_mise_en_page.py::test_zones_video_couvrent_exactement_la_hauteur_totale` + `test_plan_en_clip_zones_image_et_sous_titre_ne_se_chevauchent_pas` |
+| Sujet du visuel jamais rogné ni déformé | `tests/test_mise_en_page.py::test_dimensions_contenues_ne_depassent_jamais_la_zone` + `test_plan_en_clip_ne_rogne_jamais_le_sujet_de_image` |
+| Fond autour de l'image jamais un noir brut | `tests/test_mise_en_page.py::test_couleur_fond_image_repli_nest_jamais_noir_brut` + `tests/test_config.py::test_image_fond_couleur_secours_nest_jamais_noir_brut` |
+| Sécurité des images inchangée par la mise en page | inchangée (Phase 1/2, voir ci-dessus) — `fabrique/images.py` non modifié par la Phase 4 |
 
 ### Test réel du 2026-12-05 (Phase 2)
 
@@ -91,6 +108,17 @@ Production réelle : sujet « 3 tareas para automatizar en una pequeña empresa 
 - 4 images inspectées visuellement : formes et pictogrammes abstraits conformes au gabarit positif, aucun mot ni visage, aucune image signalée par le filtre de sécurité fal.ai ✓ (invariants de sécurité des images inchangés par la langue, P3 invariant).
 - P3-C3 (défaut français inchangé) et P3-C4 (voix incohérente refusée) ne sont pas concernés par ce test (production en espagnol avec voix cohérente) ; couverts par la suite automatisée ci-dessus.
 - Qualité de la voix espagnole : jugée par l'utilisateur, confirmée **naturelle et facile à comprendre**.
+
+Ce test réel n'a pas été rejoué par cette vérification (aucun appel API payant effectué) ; il sert de preuve d'exécution en conditions réelles en complément de la suite mockée.
+
+### Test réel du 2026-12-06 (Phase 4)
+
+Production réelle : 35 s demandées, 4 plans. Dossier : `output/20261206-121821-3-taches-a-automatiser-dans-une-petite-entreprise/`. Rendu validé visuellement par l'utilisateur.
+
+- Durée du `video.mp4` mesurée (`ffprobe`) : **34,90 s**, cohérente avec la cible de 35 s. Format confirmé 1080×1920 (9:16).
+- 3 frames extraites à différents instants (`ffmpeg -ss`) et inspectées : zone image et zone sous-titre toujours nettement séparées, sous-titres sur 1 ou 2 lignes qui changent au fil de la phrase (P4-C1/C2/C3) ✓.
+- Un visuel contient un graphique en barres montant jusqu'à proximité du bord bas de sa zone, entièrement visible, non rogné par la zone sous-titre (P4-C5) ✓.
+- Défaut reconfirmé, sans impact sur les critères P4 (défaut de pertinence visuelle du fournisseur d'images, pas de mise en page) : deux images contiennent un chiffre parasite (« 50 ») et une image contient un texte déformé/mal orthographié sur un pictogramme de document (« Fasture ») — reconfirme et étend l'observation déjà notée dans `docs/PLAN.md` (« Observations non planifiées »), qui ajoute désormais la variante « texte garbled » en plus des chiffres isolés. Aucune image signalée par le filtre de sécurité fal.ai sur ce test.
 
 Ce test réel n'a pas été rejoué par cette vérification (aucun appel API payant effectué) ; il sert de preuve d'exécution en conditions réelles en complément de la suite mockée.
 

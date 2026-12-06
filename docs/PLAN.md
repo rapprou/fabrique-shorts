@@ -127,7 +127,9 @@ Le débit de parole utilisé pour l'estimation de durée avant validation (P2-C6
 
 ### Ce qu'on livre
 
-L'image occupe une zone haute réservée de la vidéo et le sous-titre une zone basse réservée ; les deux zones ne se chevauchent jamais, quel que soit le sujet du visuel. Le sujet de l'image n'est jamais rogné pour faire de la place au sous-titre — c'est la zone réservée qui est dimensionnée en conséquence, pas le cadrage du visuel. Aucun sous-titre n'excède 2 lignes : les phrases longues d'un plan sont découpées en plusieurs sous-titres successifs d'au plus 2 lignes chacun, qui s'enchaînent dans le temps pendant la durée du plan, au lieu d'un seul bloc de texte affiché en continu du début à la fin du plan.
+L'image occupe une zone haute réservée de la vidéo et le sous-titre une zone basse réservée ; les deux zones ne se chevauchent jamais, quel que soit le sujet du visuel. L'image est réduite en conservant son ratio (jamais rognée ni déformée) pour tenir entièrement dans sa zone ; l'espace autour d'elle est comblé par une couleur pleine — la couleur dominante de l'image si elle est suffisamment unie, sinon une couleur de repli configurée, jamais un noir brut. Aucun sous-titre n'excède 2 lignes : les phrases longues d'un plan sont découpées en plusieurs sous-titres successifs d'au plus 2 lignes chacun (jamais au milieu d'un mot), qui s'enchaînent dans le temps pendant la durée du plan — la durée de chaque segment est proportionnelle à son nombre de mots, en l'absence de synchronisation mot à mot avec la voix. Le texte est centré verticalement dans sa zone, dimensionnée pour rester proportionnée à 2 lignes (pas de grand vide en dessous). La marge de la zone sous-titre et sa couleur de fond (couleur pleine, sans opacité) sont configurables par variables d'environnement.
+
+Le zoom lent (« Ken Burns ») de l'image, présent depuis la Phase 1, est retiré pour cette phase afin de garder le recadrage de l'image dans sa zone simple et fiable ; sa réintroduction (confinée à la zone image, sans déborder dans la zone sous-titre) reste une amélioration possible pour une phase ultérieure. Une option « sans sous-titres » (image en plein cadre, sans zone réservée ni bandeau) est aussi une amélioration possible pour une phase ultérieure, non retenue ici.
 
 ### Critères d'acceptation
 
@@ -140,8 +142,10 @@ L'image occupe une zone haute réservée de la vidéo et le sous-titre une zone 
 ### Invariants
 
 - Aucun sous-titre n'excède 2 lignes.
+- Un segment de sous-titre ne coupe jamais un mot, même lorsqu'il doit être redécoupé pour respecter la limite de 2 lignes.
 - La zone réservée à l'image et la zone réservée au sous-titre ne se chevauchent jamais.
-- Le sujet du visuel n'est jamais rogné pour la mise en page du sous-titre.
+- Le sujet du visuel n'est jamais rogné ni déformé pour la mise en page du sous-titre.
+- Le fond comblant l'espace autour de l'image réduite n'est jamais un noir brut.
 
 ## Bloquée par
 
@@ -247,4 +251,5 @@ La position verticale du bandeau de sous-titres devient un réglage par vidéo (
 
 > Constatées en recette réelle, pas encore rattachées à une phase ni un critère — à qualifier via `/investigue` avant d'être planifiées.
 
-- **Images avec chiffres parasites ou hors sujet** (test réel du 2026-12-05, Phase 2, 60 s) : malgré le gabarit positif (formes, pictogrammes, blocs de couleur — aucune demande de texte), plusieurs images produites contiennent des suites de chiffres qui ne correspondent à rien dans le plan (ex. nombres isolés dans un pictogramme de document ou de graphique). Ne viole pas l'invariant « aucune description ne doit demander un mot, un libellé ou un avatar » (le gabarit n'en demande toujours aucun) mais le modèle d'image en fait parfois apparaître spontanément. Aucune image signalée par le filtre de sécurité fal.ai sur ce test ; défaut de pertinence visuelle, pas de sécurité.
+- **Images avec chiffres parasites ou hors sujet** (test réel du 2026-12-05, Phase 2, 60 s ; reconfirmé le 2026-12-06, Phase 4, 35 s) : malgré le gabarit positif (formes, pictogrammes, blocs de couleur — aucune demande de texte), plusieurs images produites contiennent des suites de chiffres qui ne correspondent à rien dans le plan (ex. nombres isolés dans un pictogramme de document ou de graphique), et parfois du texte déformé/mal orthographié sur un pictogramme de document (ex. « Fasture » au lieu de « Facture »). Ne viole pas l'invariant « aucune description ne doit demander un mot, un libellé ou un avatar » (le gabarit n'en demande toujours aucun) mais le modèle d'image en fait parfois apparaître spontanément. Aucune image signalée par le filtre de sécurité fal.ai sur ces tests ; défaut de pertinence visuelle, pas de sécurité.
+- **Signaler la raison d'un refus d'image** (amélioration possible, suite au constat ci-dessus) : aujourd'hui, refuser une image lors de la validation humaine n'enregistre pas pourquoi (texte/logo/chiffre parasite, sujet hors propos, autre). Consigner cette raison aiderait à qualifier et prioriser le défaut ci-dessus avant de le planifier.

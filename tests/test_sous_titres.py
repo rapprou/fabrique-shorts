@@ -2,16 +2,13 @@ import numpy as np
 import pytest
 from moviepy import TextClip
 
-from fabrique import config
 from fabrique.video import (
     LARGEUR_SOUS_TITRE_PX,
-    PADDING_BANDEAU_PX,
     POLICE,
     STROKE_WIDTH_SOUS_TITRE,
     TAILLE_POLICE_SOUS_TITRE,
     _decouper_lignes,
     _hauteur_reelle_texte,
-    _position_bandeau,
 )
 
 TEXTE_LONG = (
@@ -45,40 +42,15 @@ def test_decouper_lignes_produit_plusieurs_lignes_pour_un_texte_long():
     assert resultat.count("\n") >= 2
 
 
-def test_bandeau_englobe_le_texte_plus_le_padding():
-    y_bandeau, hauteur_bandeau = _position_bandeau(hauteur_texte=60, marge_basse=350)
-    assert hauteur_bandeau == 60 + 2 * PADDING_BANDEAU_PX
-
-
-def test_bandeau_respecte_la_marge_basse_demandee():
-    y_bandeau, hauteur_bandeau = _position_bandeau(hauteur_texte=60, marge_basse=350)
-    bas_du_bandeau = y_bandeau + hauteur_bandeau
-    assert config.VIDEO_HEIGHT - bas_du_bandeau == 350
-
-
-def test_bandeau_grandit_avec_un_sous_titre_sur_plusieurs_lignes():
-    _, hauteur_1_ligne = _position_bandeau(hauteur_texte=60, marge_basse=350)
-    _, hauteur_3_lignes = _position_bandeau(hauteur_texte=180, marge_basse=350)
-    assert hauteur_3_lignes > hauteur_1_ligne
-
-
-def test_bandeau_sur_3_lignes_reste_entierement_dans_le_cadre_avec_la_marge_par_defaut():
-    # Hauteur réaliste d'un sous-titre de 3 lignes à font_size=56 (≈ 3 × (56 + interligne)).
-    hauteur_texte_3_lignes = 3 * 60
-    y_bandeau, hauteur_bandeau = _position_bandeau(
-        hauteur_texte=hauteur_texte_3_lignes, marge_basse=config.SOUS_TITRE_MARGE_BASSE_PX
-    )
-    assert y_bandeau >= 0, "le bandeau déborderait en haut du cadre et serait rogné"
-    assert y_bandeau + hauteur_bandeau <= config.VIDEO_HEIGHT
-
-
 # Phrase finale avec descendantes (g, p, j) : c'est elle qui était rognée par le bug.
 FIN_AVEC_DESCENDANTES = "avec des jambages : gorge, plage, joug, fjord typique."
 COURT_1_LIGNE = "Jambages : gorge, plage, joug."
 # Nombre de répétitions du filler qui, une fois ajouté à FIN_AVEC_DESCENDANTES et
 # redécoupé par _decouper_lignes (le vrai pipeline de production), donne respectivement
-# 2, 3, 4, 5 et 6 lignes — déterminé empiriquement avec cette police et cette largeur.
-REPETITIONS_FILLER_PAR_NB_LIGNES = {2: 0, 3: 1, 4: 3, 5: 5, 6: 6}
+# 1 et 2 lignes — déterminé empiriquement avec cette police et cette largeur. Depuis la
+# Phase 4, un sous-titre individuel ne dépasse jamais 2 lignes (découpage en segments) :
+# seuls ces deux cas restent pertinents à ce niveau.
+REPETITIONS_FILLER_PAR_NB_LIGNES = {2: 0}
 
 
 def _texte_source_pour_n_lignes(nb_lignes: int) -> str:
@@ -88,7 +60,7 @@ def _texte_source_pour_n_lignes(nb_lignes: int) -> str:
     return ("lorem ipsum dolor sit " * repetitions) + FIN_AVEC_DESCENDANTES
 
 
-@pytest.mark.parametrize("nb_lignes", [1, 2, 3, 4, 5, 6])
+@pytest.mark.parametrize("nb_lignes", [1, 2])
 def test_aucune_ligne_nest_rognee_quel_que_soit_le_nombre_de_lignes(nb_lignes):
     # Passe par le même pipeline que la production : découpage de lignes, puis mesure
     # de hauteur, puis TextClip — pas des lignes construites à la main, qui ne
