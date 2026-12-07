@@ -204,9 +204,9 @@ def test_appeler_avec_tentatives_propage_une_fournisseurerror_sans_relance_ni_re
 
 
 def test_cout_total_eur_calcule_script_voix_et_images(tmp_path):
-    couts.enregistrer_script(tmp_path, tokens_entree=1_000_000, tokens_sortie=1_000_000)
-    couts.enregistrer_voix(tmp_path, nb_caracteres=1_000_000)
-    couts.enregistrer_images(tmp_path, nb_megapixels=1)
+    couts.enregistrer_script(tmp_path, "anthropic", tokens_entree=1_000_000, tokens_sortie=1_000_000)
+    couts.enregistrer_voix(tmp_path, "google_tts", nb_caracteres=1_000_000)
+    couts.enregistrer_images(tmp_path, "fal", megapixels=1)
 
     attendu_usd = (
         1 * config.PRIX_SCRIPT_ENTREE_USD_PAR_TOKEN * 1_000_000
@@ -225,20 +225,21 @@ def test_cout_total_eur_est_nul_sans_fichier(tmp_path):
 def test_enregistrer_saccumule_sans_ecraser_les_entrees_precedentes(tmp_path):
     # Le fichier cout.json ne doit jamais être écrasé — chaque appel s'ajoute, pour
     # survivre à travers plusieurs lancements du même dossier (PLAN Phase 5, reprise).
-    couts.enregistrer_voix(tmp_path, nb_caracteres=100)
-    couts.enregistrer_voix(tmp_path, nb_caracteres=200)
+    couts.enregistrer_voix(tmp_path, "google_tts", nb_caracteres=100)
+    couts.enregistrer_voix(tmp_path, "google_tts", nb_caracteres=200)
     entrees = json.loads((tmp_path / couts.FICHIER_COUT).read_text(encoding="utf-8"))
     assert len(entrees) == 2
     assert sum(e["caracteres"] for e in entrees) == 300
 
 
 def test_deverser_script_persiste_puis_vide_laccumulateur(tmp_path):
-    accumulateur = [(100, 200), (50, 60)]
+    accumulateur = [("anthropic", 100, 200), ("openai", 50, 60)]
     couts.deverser_script(tmp_path, accumulateur)
     assert accumulateur == []
     entrees = json.loads((tmp_path / couts.FICHIER_COUT).read_text(encoding="utf-8"))
     assert len(entrees) == 2
     assert {e["tokens_entree"] for e in entrees} == {100, 50}
+    assert {e["nom_fournisseur"] for e in entrees} == {"anthropic", "openai"}
 
 
 def test_deverser_script_vide_ne_cree_aucune_entree(tmp_path):
@@ -262,7 +263,9 @@ def test_generer_image_enregistre_le_cout_dans_le_dossier(requests_post, request
     generer_image("un objet", tmp_path / "image_plan_1.png")
 
     entrees = json.loads((tmp_path / couts.FICHIER_COUT).read_text(encoding="utf-8"))
-    assert entrees == [{"fournisseur": "images", "megapixels": config.megapixels_image()}]
+    assert entrees == [
+        {"fournisseur": "images", "nom_fournisseur": "fal", "megapixels": config.megapixels_image()}
+    ]
 
 
 @patch("fabrique.voice.config.GOOGLE_TTS_API_KEY", "fausse-cle")
@@ -276,7 +279,9 @@ def test_generer_voix_enregistre_le_cout_dans_le_dossier(requests_post, tmp_path
     generer_voix("Bonjour le monde", tmp_path / "voix_plan_1.mp3")
 
     entrees = json.loads((tmp_path / couts.FICHIER_COUT).read_text(encoding="utf-8"))
-    assert entrees == [{"fournisseur": "voix", "caracteres": len("Bonjour le monde")}]
+    assert entrees == [
+        {"fournisseur": "voix", "nom_fournisseur": "google_tts", "caracteres": len("Bonjour le monde")}
+    ]
 
 
 @patch("fabrique.script.config.ANTHROPIC_API_KEY", "fausse-cle")
@@ -290,10 +295,10 @@ def test_generer_script_ajoute_lusage_a_laccumulateur_si_fourni(anthropic_cls):
     )
     anthropic_cls.return_value.messages.create.return_value = reponse
 
-    accumulateur: list[tuple[int, int]] = []
+    accumulateur: list[tuple[str, int, int]] = []
     generer_script("les abeilles du jardin", accumulateur=accumulateur)
 
-    assert accumulateur == [(321, 654)]
+    assert accumulateur == [("anthropic", 321, 654)]
 
 
 @patch("fabrique.script.config.ANTHROPIC_API_KEY", "fausse-cle")
@@ -508,7 +513,7 @@ def test_cout_json_dun_lancement_precedent_nest_jamais_ecrase_par_une_reprise(tm
     workdir.sauvegarder_reglages(
         dossier, sujet="les abeilles du jardin", duree_visee=30, langue="fr", voix="fr-FR-Standard-A"
     )
-    couts.enregistrer_voix(dossier, nb_caracteres=999)  # coût d'un lancement précédent, interrompu
+    couts.enregistrer_voix(dossier, "google_tts", nb_caracteres=999)  # coût d'un lancement précédent, interrompu
 
     with (
         patch("fabrique.cli.generer_voix_pour_plans", return_value={1: dossier / "voix_plan_1.mp3"}),
