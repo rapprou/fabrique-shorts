@@ -4,7 +4,7 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from fabrique import config, couts, workdir
+from fabrique import config, couts, images, script, voice, workdir
 from fabrique.images import generer_images_pour_plans, images_manquantes, valider_et_regenerer_images
 from fabrique.logs import FournisseurError, log_erreur, log_etape
 from fabrique.music import choisir_musique
@@ -68,15 +68,34 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 def _cles_manquantes() -> list[str]:
     """Noms des réglages requis mais manquants, jamais leur valeur (PLAN Phase 6,
-    P6-C2) — vérifié avant tout appel fournisseur."""
-    manquantes = []
-    if not config.ANTHROPIC_API_KEY:
-        manquantes.append("ANTHROPIC_API_KEY")
-    if not config.GOOGLE_TTS_API_KEY:
-        manquantes.append("GOOGLE_TTS_API_KEY")
-    if not config.FAL_KEY:
-        manquantes.append("FAL_KEY")
-    return manquantes
+    P6-C2) — vérifié avant tout appel fournisseur. Dépend du fournisseur configuré pour
+    chaque rôle (PLAN Phase 7) : seule la clé du fournisseur effectivement choisi est
+    exigée, jamais celle d'un fournisseur non utilisé."""
+    return [
+        cle
+        for cle in (
+            script.cle_manquante_pour_fournisseur(),
+            voice.cle_manquante_pour_fournisseur(),
+            images.cle_manquante_pour_fournisseur(),
+        )
+        if cle
+    ]
+
+
+def _erreurs_fournisseurs() -> list[str]:
+    """Message(s) clair(s) en français pour chaque rôle dont le fournisseur configuré
+    (SCRIPT_PROVIDER / VOICE_PROVIDER / IMAGE_PROVIDER) n'est pas reconnu, ou — pour les
+    images — n'a pas de mécanisme de sécurité équivalent reconnu (PLAN Phase 7). Vérifié
+    avant tout appel, y compris avant --lister-voix."""
+    return [
+        erreur
+        for erreur in (
+            script.erreur_fournisseur_configure(),
+            voice.erreur_fournisseur_configure(),
+            images.erreur_fournisseur_configure(),
+        )
+        if erreur
+    ]
 
 
 _MOTIF_MOT = re.compile(r"[^\W\d_]+", re.UNICODE)
@@ -406,6 +425,11 @@ def _poursuivre_production(
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
+
+    erreurs_fournisseurs = _erreurs_fournisseurs()
+    if erreurs_fournisseurs:
+        print(f"Erreur — réglage(s) de fournisseur invalide(s) : {' ; '.join(erreurs_fournisseurs)}.", file=sys.stderr)
+        return 1
 
     if args.lister_voix:
         for voix in lister_voix(args.langue):
