@@ -65,7 +65,12 @@
 | P6-C4 | Sujet trop vague → refus explicite, pas de script produit quand même | `tests/test_p6_cout_erreurs.py::test_sujet_de_deux_mots_est_refuse_comme_trop_vague` + `test_sujet_uniquement_ponctuation_est_refuse` + `test_sujet_de_trois_mots_significatifs_est_accepte` + confirmé en réel |
 | P6-C5 | Panne / quota épuisé en cours de production → message distinct selon le cas, arrêt propre, dossier reprenable | `tests/test_p6_cout_erreurs.py::test_appeler_avec_tentatives_epuise_les_3_essais_puis_leve` + `test_appeler_avec_tentatives_ne_relance_jamais_une_erreur_de_cle_invalide` + `test_appeler_avec_tentatives_ne_relance_jamais_un_quota_epuise` + `test_log_erreur_distingue_les_categories` |
 
-Couverture : 41/41 parcours (Phase 1 + Phase 2 + Phase 3 + Phase 4 + Phase 5 + Phase 6).
+| P7-C1 | Fournisseur d'images changé en configuration → images du nouveau fournisseur, parcours inchangé | `tests/test_p7_fournisseurs.py::test_generer_image_utilise_openai_quand_configure` + `test_generer_images_pour_plans_reste_sur_fal_sans_configuration` |
+| P7-C2 | Réglage restauré → nouvelle production utilise de nouveau le fournisseur d'origine | `tests/test_p7_fournisseurs.py::test_generer_images_pour_plans_reste_sur_fal_sans_configuration` (comportement par défaut, symétrique du changement) |
+| P7-C3 | Fournisseur de script changé en configuration → script du nouveau fournisseur, parcours inchangé | `tests/test_p7_fournisseurs.py::test_generer_script_utilise_openai_quand_configure` + `test_generer_script_reste_sur_anthropic_sans_configuration` |
+| P7-C4 | Fournisseur de voix changé en configuration → voix du nouveau fournisseur, parcours inchangé | `tests/test_p7_fournisseurs.py::test_generer_voix_utilise_openai_quand_configure` + `test_generer_voix_reste_sur_google_sans_configuration` |
+
+Couverture : 45/45 parcours (Phase 1 + Phase 2 + Phase 3 + Phase 4 + Phase 5 + Phase 6 + Phase 7).
 
 ### Invariants de sécurité des images (Phase 1, vérifiés avec la Phase 2)
 
@@ -110,6 +115,18 @@ Couverture : 41/41 parcours (Phase 1 + Phase 2 + Phase 3 + Phase 4 + Phase 5 + P
 | `cout.json` n'est jamais écrasé : chaque appel s'ajoute, le total cumule à travers plusieurs lancements du même dossier (survit à la reprise, Phase 5) | `tests/test_p6_cout_erreurs.py::test_enregistrer_saccumule_sans_ecraser_les_entrees_precedentes` + `test_cout_json_dun_lancement_precedent_nest_jamais_ecrase_par_une_reprise` + confirmé en réel |
 | Le coût affiché est toujours libellé comme une estimation, jamais présenté comme une facture réelle | `tests/test_p6_cout_erreurs.py::test_cout_final_affiche_et_libelle_comme_une_estimation` |
 | Annonce informative (non bloquante) avant les images ; confirmation bloquante seulement au-delà d'un multiple configurable du budget | `tests/test_p6_cout_erreurs.py::test_annonce_informative_avant_images_toujours_affichee` + `test_avertissement_simple_sous_le_seuil_de_blocage_ne_bloque_pas` + `test_confirmation_bloquante_au_dela_de_2x_le_budget_refus_narrete_les_images` + `test_confirmation_bloquante_au_dela_de_2x_le_budget_acceptee_continue` + `test_seuil_de_blocage_suit_le_multiplicateur_configure` + confirmé en réel |
+
+### Invariants de fournisseur configurable (Phase 7)
+
+| Invariant | Test |
+|---|---|
+| Rien ne change si aucun fournisseur n'est configuré (défauts : anthropic / google_tts / fal) | `tests/test_p7_fournisseurs.py::test_generer_script_reste_sur_anthropic_sans_configuration` + `test_generer_voix_reste_sur_google_sans_configuration` + `test_generer_images_pour_plans_reste_sur_fal_sans_configuration` + `test_main_comportement_par_defaut_inchange_sans_configuration` |
+| Fournisseur inconnu dans un réglage (SCRIPT_PROVIDER / VOICE_PROVIDER / IMAGE_PROVIDER) → message clair nommant le réglage, arrêt avant tout appel, y compris avant `--lister-voix` | `tests/test_p7_fournisseurs.py::test_main_refuse_fournisseur_script_inconnu` + `test_main_refuse_fournisseur_voix_inconnu` + `test_main_refuse_fournisseur_images_inconnu` + `test_main_fournisseur_invalide_bloque_aussi_lister_voix` |
+| Seule la clé du fournisseur effectivement configuré est exigée pour chaque rôle | `tests/test_p7_fournisseurs.py::test_main_cle_manquante_nomme_openai_quand_fournisseur_script_openai` + `test_main_ne_demande_pas_fal_key_quand_image_provider_openai` |
+| Un fournisseur d'images sans mécanisme de sécurité équivalent déclaré est refusé explicitement, jamais utilisé sans filtre | `tests/test_p7_fournisseurs.py::test_fournisseur_images_sans_filtre_securite_est_refuse` |
+| Un refus de modération du fournisseur d'images est traité comme une image refusée (régénération automatique bornée), jamais un plantage ni une acceptation silencieuse ; le filtre fal.ai existant reste un arrêt immédiat, inchangé | `tests/test_p7_fournisseurs.py::test_appeler_openai_image_bloque_par_moderation_leve_image_refusee_par_securite` + `test_generer_image_resiliente_regenere_apres_un_refus_securite_puis_reussit` + `test_generer_image_resiliente_abandonne_apres_max_regenerations_securite` + `test_fal_nsfw_flag_nest_jamais_retente_par_le_wrapper_resilient` |
+| Le coût estimé applique le tarif du couple (rôle, fournisseur), pas seulement du rôle — les anciennes entrées sans fournisseur restent rattachées au défaut historique du rôle | `tests/test_p7_fournisseurs.py::test_cout_total_eur_images_openai_facture_au_token_pas_au_megapixel` + `test_cout_total_eur_ancienne_entree_sans_nom_fournisseur_utilise_le_defaut_du_role` |
+| La clé OpenAI est rédigée des messages d'erreur comme les 3 clés existantes | `tests/test_p7_fournisseurs.py::test_rediger_cle_retire_aussi_la_cle_openai` |
 
 ### Invariants de reprise (Phase 5)
 
@@ -198,6 +215,10 @@ Trois essais réels, branche `feat/phase-6` :
 Constat UX (sans impact sur les critères, noté dans `docs/PLAN.md`) : « tout accepter » a été tapé par erreur à la place de « accepter » pendant cet essai — à surveiller, une confirmation supplémentaire avant d'activer « tout accepter » est envisagée pour plus tard.
 
 Ce test réel n'a pas été rejoué par cette vérification (aucun appel API payant effectué) ; il sert de preuve d'exécution en conditions réelles en complément de la suite mockée.
+
+### Phase 7 (fournisseur configurable, OpenAI) — pas d'essai réel disponible
+
+Aucune clé OpenAI n'est disponible chez l'utilisateur à ce jour : la branche `feat/phase-7` n'a donc été vérifiée que par la suite mockée (`tests/test_p7_fournisseurs.py`, 46 tests), jamais par un vrai appel au fournisseur OpenAI. Les critères P7-C1 à P7-C4 et les invariants de sécurité/coût associés restent à confirmer en conditions réelles dès qu'une clé sera disponible — à rejouer avant toute clôture de phase qui en ferait dépendre une décision de production.
 
 ## Parcours
 
