@@ -12,6 +12,8 @@ IMAGE_PROVIDER = os.environ.get("IMAGE_PROVIDER", "fal")
 ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY")
 GOOGLE_TTS_API_KEY = os.environ.get("GOOGLE_TTS_API_KEY")
 FAL_KEY = os.environ.get("FAL_KEY")
+# Fournisseur alternatif pour les 3 rôles (PLAN Phase 7) : une seule clé.
+OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY")
 
 VIDEO_WIDTH = 1080
 VIDEO_HEIGHT = 1920
@@ -163,3 +165,24 @@ SUJET_MOTS_SIGNIFICATIFS_MIN = int(os.environ.get("SUJET_MOTS_SIGNIFICATIFS_MIN"
 def megapixels_image() -> float:
     """Mégapixels facturés pour une image (fal.ai arrondit au mégapixel supérieur)."""
     return math.ceil(IMAGE_WIDTH * IMAGE_HEIGHT / 1_000_000)
+
+
+# --- Fournisseur alternatif OpenAI (PLAN Phase 7) --------------------------------------
+# Tarifs sourcés et vérifiés dans docs/fournisseurs.md (developers.openai.com/api/docs/pricing,
+# 2026-12-07). Unités de facturation différentes de celles des fournisseurs par défaut :
+# la voix se facture au caractère comme Google (prix différent), mais l'image se facture
+# au token comme le script, pas au mégapixel comme fal.ai — fabrique/couts.py applique le
+# bon modèle de tarif selon le (rôle, fournisseur) de chaque entrée.
+PRIX_SCRIPT_OPENAI_ENTREE_USD_PAR_TOKEN = float(
+    os.environ.get("PRIX_SCRIPT_OPENAI_ENTREE_USD_PAR_TOKEN", str(0.15 / 1_000_000))
+)
+PRIX_SCRIPT_OPENAI_SORTIE_USD_PAR_TOKEN = float(
+    os.environ.get("PRIX_SCRIPT_OPENAI_SORTIE_USD_PAR_TOKEN", str(0.60 / 1_000_000))
+)
+PRIX_VOIX_OPENAI_USD_PAR_CARACTERE = float(os.environ.get("PRIX_VOIX_OPENAI_USD_PAR_CARACTERE", str(15 / 1_000_000)))
+PRIX_IMAGE_OPENAI_ENTREE_USD_PAR_TOKEN = float(
+    os.environ.get("PRIX_IMAGE_OPENAI_ENTREE_USD_PAR_TOKEN", str(8 / 1_000_000))
+)
+PRIX_IMAGE_OPENAI_SORTIE_USD_PAR_TOKEN = float(
+    os.environ.get("PRIX_IMAGE_OPENAI_SORTIE_USD_PAR_TOKEN", str(30 / 1_000_000))
+)
