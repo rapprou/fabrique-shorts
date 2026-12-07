@@ -25,7 +25,7 @@ def test_voix_demandee_est_transmise_a_la_generation_de_voix(tmp_path, monkeypat
     ):
         from fabrique.cli import main
 
-        code = main(["--sujet", "les abeilles", "--voix", "fr-FR-Standard-B"])
+        code = main(["--sujet", "les abeilles du jardin", "--voix", "fr-FR-Standard-B"])
 
     assert code == 0
     voix_mock.assert_called_once()

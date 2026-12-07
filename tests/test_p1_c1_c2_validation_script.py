@@ -37,7 +37,7 @@ def test_p1_c1_script_affiche_avant_toute_generation_voix_ou_image(tmp_path, cap
     ):
         from fabrique.cli import main
 
-        code = main(["--sujet", "les abeilles"])
+        code = main(["--sujet", "les abeilles du jardin"])
 
     assert code == 0
     sortie = capsys.readouterr().out
@@ -67,7 +67,7 @@ def test_p1_c2_reecrire_ne_genere_ni_voix_ni_image_avant_validation_finale(tmp_p
     ):
         from fabrique.cli import main
 
-        code = main(["--sujet", "les abeilles"])
+        code = main(["--sujet", "les abeilles du jardin"])
 
     assert code == 0
     script_mock.assert_called_once()

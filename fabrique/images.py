@@ -4,7 +4,7 @@ from pathlib import Path
 
 import requests
 
-from fabrique import config
+from fabrique import config, couts, erreurs
 from fabrique.logs import FournisseurError
 from fabrique.script import Plan
 
@@ -29,7 +29,7 @@ MAX_REGENERATIONS_IMAGE = 2
 
 def _appeler_fal(prompt: str) -> bytes:
     if not config.FAL_KEY:
-        raise FournisseurError("fal.ai (images)", "génération d'image", "FAL_KEY manquante")
+        raise FournisseurError("fal.ai (images)", "génération d'image", "FAL_KEY manquante", categorie="cle_invalide")
 
     payload = {
         "prompt": prompt,
@@ -40,7 +40,8 @@ def _appeler_fal(prompt: str) -> bytes:
         "num_inference_steps": config.IMAGE_NUM_INFERENCE_STEPS,
     }
     headers = {"Authorization": f"Key {config.FAL_KEY}"}
-    try:
+
+    def appel():
         reponse = requests.post(API_URL, json=payload, headers=headers, timeout=60)
         reponse.raise_for_status()
         donnees = reponse.json()
@@ -55,18 +56,28 @@ def _appeler_fal(prompt: str) -> bytes:
         url_image = donnees["images"][0]["url"]
         image_reponse = requests.get(url_image, timeout=60)
         image_reponse.raise_for_status()
-    except FournisseurError:
-        raise
-    except Exception as exc:
-        raise FournisseurError("fal.ai (images)", "génération d'image", str(exc)) from exc
+        return image_reponse
 
+    image_reponse = erreurs.appeler_avec_tentatives(appel, "fal.ai (images)", "génération d'image")
     return image_reponse.content
 
 
 def generer_image(sujet_visuel: str, chemin_sortie: Path) -> Path:
     prompt = GABARIT_PROMPT_IMAGE.format(sujet=sujet_visuel)
     chemin_sortie.write_bytes(_appeler_fal(prompt))
+    couts.enregistrer_images(chemin_sortie.parent, config.megapixels_image())
     return chemin_sortie
+
+
+def chemin_image(dossier: Path, numero: int) -> Path:
+    return dossier / f"image_plan_{numero}.png"
+
+
+def images_manquantes(plans: list[Plan], dossier: Path, forcer: bool = False) -> list[Plan]:
+    """Plans dont l'image sera réellement générée (donc facturée) si on lance la
+    production maintenant — utilisé pour annoncer le coût estimé avant l'appel (PLAN
+    Phase 6) sans dupliquer la logique de saut des fichiers déjà présents."""
+    return [plan for plan in plans if forcer or not chemin_image(dossier, plan.numero).exists()]
 
 
 def generer_images_pour_plans(plans: list[Plan], dossier: Path, forcer: bool = False) -> dict[int, Path]:
@@ -76,7 +87,7 @@ def generer_images_pour_plans(plans: list[Plan], dossier: Path, forcer: bool = F
     le script (donc les visuels) a changé."""
     chemins: dict[int, Path] = {}
     for plan in plans:
-        chemin = dossier / f"image_plan_{plan.numero}.png"
+        chemin = chemin_image(dossier, plan.numero)
         if forcer or not chemin.exists():
             generer_image(plan.visuel, chemin)
         chemins[plan.numero] = chemin

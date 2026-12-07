@@ -1,3 +1,4 @@
+import math
 import os
 
 from dotenv import load_dotenv
@@ -136,3 +137,29 @@ def max_tokens_script(duree_visee: float, langue: str = LANGUE_PAR_DEFAUT) -> in
     tokens_contenu = (mots_texte + mots_visuel) * TOKENS_PAR_MOT
     tokens_formatage = nb_plans_max(duree_visee) * TOKENS_FORMATAGE_PAR_PLAN
     return max(MAX_TOKENS_PLANCHER, round((tokens_contenu + tokens_formatage) * MARGE_MAX_TOKENS))
+
+
+# --- Coût estimé (PLAN Phase 6) --------------------------------------------------------
+# Tarifs sourcés et vérifiés dans docs/fournisseurs.md (jamais codés en dur sans cette
+# source), configurables par variable d'environnement pour suivre une évolution tarifaire
+# sans toucher au code. Le coût affiché est toujours une ESTIMATION (usage mesuré ×
+# tarif), jamais une facture réelle.
+PRIX_SCRIPT_ENTREE_USD_PAR_TOKEN = float(os.environ.get("PRIX_SCRIPT_ENTREE_USD_PAR_TOKEN", str(0.10 / 1_000_000)))
+PRIX_SCRIPT_SORTIE_USD_PAR_TOKEN = float(os.environ.get("PRIX_SCRIPT_SORTIE_USD_PAR_TOKEN", str(0.50 / 1_000_000)))
+PRIX_VOIX_USD_PAR_CARACTERE = float(os.environ.get("PRIX_VOIX_USD_PAR_CARACTERE", str(4 / 1_000_000)))
+PRIX_IMAGE_USD_PAR_MEGAPIXEL = float(os.environ.get("PRIX_IMAGE_USD_PAR_MEGAPIXEL", "0.003"))
+TAUX_USD_VERS_EUR = float(os.environ.get("TAUX_USD_VERS_EUR", "0.92"))
+
+# Budget indicatif par vidéo et seuil de blocage (multiple du budget) avant lequel une
+# confirmation o/n est exigée pour la génération des images (PLAN Phase 6).
+BUDGET_EUR_PAR_VIDEO = float(os.environ.get("BUDGET_EUR_PAR_VIDEO", "0.20"))
+MULTIPLICATEUR_ALERTE_BUDGET = float(os.environ.get("MULTIPLICATEUR_ALERTE_BUDGET", "2.0"))
+
+# Seuil de l'heuristique "sujet trop vague" (PLAN Phase 6, P6-C4) : nombre minimal de
+# mots (suites de lettres, chiffres et ponctuation exclus) attendus dans le sujet.
+SUJET_MOTS_SIGNIFICATIFS_MIN = int(os.environ.get("SUJET_MOTS_SIGNIFICATIFS_MIN", "3"))
+
+
+def megapixels_image() -> float:
+    """Mégapixels facturés pour une image (fal.ai arrondit au mégapixel supérieur)."""
+    return math.ceil(IMAGE_WIDTH * IMAGE_HEIGHT / 1_000_000)

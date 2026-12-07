@@ -28,7 +28,7 @@ def test_p3_c1_production_en_espagnol_transmet_la_langue_au_script(tmp_path, mon
     ):
         from fabrique.cli import main
 
-        code = main(["--sujet", "las abejas", "--langue", "es"])
+        code = main(["--sujet", "las abejas del jardín", "--langue", "es"])
 
     assert code == 0
     script_mock.assert_called_once()
@@ -52,7 +52,7 @@ def test_p3_c2_production_en_espagnol_utilise_la_voix_espagnole_par_defaut(tmp_p
     ):
         from fabrique.cli import main
 
-        code = main(["--sujet", "las abejas", "--langue", "es"])
+        code = main(["--sujet", "las abejas del jardín", "--langue", "es"])
 
     assert code == 0
     voix_mock.assert_called_once()
@@ -76,7 +76,7 @@ def test_p3_c3_sans_langue_precisee_le_francais_reste_inchange(tmp_path, monkeyp
     ):
         from fabrique.cli import main
 
-        code = main(["--sujet", "les abeilles"])
+        code = main(["--sujet", "les abeilles du jardin"])
 
     assert code == 0
     assert script_mock.call_args.args[2] == "fr"
@@ -110,7 +110,7 @@ def test_production_en_espagnol_hors_tolerance_utilise_le_debit_espagnol_des_le_
     ):
         from fabrique.cli import main
 
-        code = main(["--sujet", "las abejas", "--langue", "es"])
+        code = main(["--sujet", "las abejas del jardín", "--langue", "es"])
 
     assert code == 0
     correction_mock.assert_called_once()
@@ -127,7 +127,7 @@ def test_p3_c4_voix_incoherente_avec_la_langue_est_refusee_avant_tout_appel(tmp_
     ):
         from fabrique.cli import main
 
-        code = main(["--sujet", "les abeilles", "--langue", "es", "--voix", "fr-FR-Standard-A"])
+        code = main(["--sujet", "les abeilles du jardin", "--langue", "es", "--voix", "fr-FR-Standard-A"])
 
     assert code == 1
     erreur = capsys.readouterr().err

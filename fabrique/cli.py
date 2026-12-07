@@ -1,10 +1,11 @@
 import argparse
+import re
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from fabrique import config, workdir
-from fabrique.images import generer_images_pour_plans, valider_et_regenerer_images
+from fabrique import config, couts, workdir
+from fabrique.images import generer_images_pour_plans, images_manquantes, valider_et_regenerer_images
 from fabrique.logs import FournisseurError, log_erreur, log_etape
 from fabrique.music import choisir_musique
 from fabrique.script import (
@@ -65,6 +66,29 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     return args
 
 
+def _cles_manquantes() -> list[str]:
+    """Noms des réglages requis mais manquants, jamais leur valeur (PLAN Phase 6,
+    P6-C2) — vérifié avant tout appel fournisseur."""
+    manquantes = []
+    if not config.ANTHROPIC_API_KEY:
+        manquantes.append("ANTHROPIC_API_KEY")
+    if not config.GOOGLE_TTS_API_KEY:
+        manquantes.append("GOOGLE_TTS_API_KEY")
+    if not config.FAL_KEY:
+        manquantes.append("FAL_KEY")
+    return manquantes
+
+
+_MOTIF_MOT = re.compile(r"[^\W\d_]+", re.UNICODE)
+
+
+def _sujet_trop_vague(sujet: str) -> bool:
+    """Heuristique locale simple (PLAN Phase 6, P6-C4), sans appel fournisseur : un sujet
+    est jugé trop vague s'il contient moins de SUJET_MOTS_SIGNIFICATIFS_MIN mots (suites
+    de lettres — chiffres et ponctuation seuls ne comptent pas comme des mots)."""
+    return len(_MOTIF_MOT.findall(sujet)) < config.SUJET_MOTS_SIGNIFICATIFS_MIN
+
+
 # Nombre de régénérations silencieuses (en plus de l'essai initial) tentées avant de
 # montrer le script tel quel — qu'il soit tronqué (jamais affiché, voir plus bas) ou
 # seulement hors tolérance de durée (affiché avec un avertissement en dernier recours).
@@ -77,6 +101,7 @@ def _script_fiable(
     duree: float,
     mots_par_seconde: float = config.MOTS_PAR_SECONDE,
     langue: str = config.LANGUE_PAR_DEFAUT,
+    accumulateur: list[tuple[int, int]] | None = None,
 ):
     """Génère un script en filtrant les réponses tronquées (jamais affichées à
     valider), et redemande si la durée estimée est hors tolérance, avant de montrer
@@ -98,7 +123,7 @@ def _script_fiable(
     for tentative in range(MAX_REGENERATIONS_SCRIPT + 1):
         try:
             plans = generer_initial() if plans_precedents is None else corriger_script_mots(
-                sujet, plans_precedents, duree, mots_par_seconde, langue
+                sujet, plans_precedents, duree, mots_par_seconde, langue, accumulateur=accumulateur
             )
         except ScriptTronqueError:
             plans_precedents = None
@@ -152,6 +177,7 @@ def _valider_script(
     avertissement: str | None = None,
     mots_par_seconde: float = config.MOTS_PAR_SECONDE,
     langue: str = config.LANGUE_PAR_DEFAUT,
+    accumulateur: list[tuple[int, int]] | None = None,
 ):
     premier_tour = True
     while True:
@@ -164,17 +190,26 @@ def _valider_script(
             return plans
         if reponse == "a":
             return None
-        plans = reecrire_script(sujet, plans, duree, langue)
+        plans = reecrire_script(sujet, plans, duree, langue, accumulateur=accumulateur)
 
 
-def _obtenir_script_valide(sujet: str, duree: float, langue: str = config.LANGUE_PAR_DEFAUT):
+def _obtenir_script_valide(
+    sujet: str, duree: float, langue: str = config.LANGUE_PAR_DEFAUT, accumulateur: list[tuple[int, int]] | None = None
+):
     # Débit de la langue demandée (pas le débit générique français) dès le premier essai
     # et pour les régénérations silencieuses avant toute mesure de voix réelle.
     debit = config.mots_par_seconde(langue)
     plans, avertissement = _script_fiable(
-        lambda: generer_script(sujet, duree, langue), sujet, duree, mots_par_seconde=debit, langue=langue
+        lambda: generer_script(sujet, duree, langue, accumulateur=accumulateur),
+        sujet,
+        duree,
+        mots_par_seconde=debit,
+        langue=langue,
+        accumulateur=accumulateur,
     )
-    return _valider_script(plans, sujet, duree, avertissement, mots_par_seconde=debit, langue=langue)
+    return _valider_script(
+        plans, sujet, duree, avertissement, mots_par_seconde=debit, langue=langue, accumulateur=accumulateur
+    )
 
 
 @dataclass
@@ -278,16 +313,27 @@ def _poursuivre_production(
             f"Durée mesurée {duree_mesuree:.1f}s hors tolérance "
             f"(visée {duree_visee:.0f}s ± {tolerance:.1f}s) — correction du script..."
         )
+        couts_script: list[tuple[int, int]] = []
         plans_corriges, avertissement = _script_fiable(
-            lambda: corriger_script_pour_duree(sujet, plans, duree_visee, duree_mesuree, langue),
+            lambda: corriger_script_pour_duree(
+                sujet, plans, duree_visee, duree_mesuree, langue, accumulateur=couts_script
+            ),
             sujet,
             duree_visee,
             mots_par_seconde=debit_mesure,
             langue=langue,
+            accumulateur=couts_script,
         )
         plans = _valider_script(
-            plans_corriges, sujet, duree_visee, avertissement, mots_par_seconde=debit_mesure, langue=langue
+            plans_corriges,
+            sujet,
+            duree_visee,
+            avertissement,
+            mots_par_seconde=debit_mesure,
+            langue=langue,
+            accumulateur=couts_script,
         )
+        couts.deverser_script(dossier, couts_script)  # le dossier existe déjà : coût persisté quelle que soit l'issue
         if plans is None:
             print("Production abandonnée, aucun fichier n'a été produit.")
             return 0
@@ -307,6 +353,32 @@ def _poursuivre_production(
             )
             return 1
 
+    # Annonce du coût estimé avant les images (PLAN Phase 6) : informative, jamais
+    # bloquante, sauf si le total estimé dépasse largement le budget (seuil configurable).
+    a_generer = images_manquantes(plans, dossier, forcer=forcer_images)
+    cout_jusquici = couts.cout_total_eur(dossier)
+    cout_images_estime = (
+        len(a_generer) * config.megapixels_image() * config.PRIX_IMAGE_USD_PAR_MEGAPIXEL * config.TAUX_USD_VERS_EUR
+    )
+    cout_total_estime = cout_jusquici + cout_images_estime
+    seuil_blocage = config.BUDGET_EUR_PAR_VIDEO * config.MULTIPLICATEUR_ALERTE_BUDGET
+    print(
+        f"\nCoût estimé jusqu'ici : {cout_jusquici:.3f} €. {len(a_generer)} image(s) à générer, "
+        f"coût estimé : {cout_images_estime:.3f} €. Total estimé après les images : "
+        f"{cout_total_estime:.3f} € (estimation).\n"
+    )
+    if cout_total_estime > seuil_blocage:
+        reponse = input(
+            f"Avertissement : ce total estimé dépasse largement le budget de "
+            f"{config.BUDGET_EUR_PAR_VIDEO:.2f} €/vidéo (seuil de blocage : {seuil_blocage:.2f} €). "
+            "Continuer quand même ? (o/n) "
+        ).strip().lower()
+        if reponse != "o":
+            print("Production arrêtée avant la génération des images, aucun appel supplémentaire n'a été effectué.")
+            return 0
+    elif cout_total_estime > config.BUDGET_EUR_PAR_VIDEO:
+        print(f"Avertissement : le coût estimé dépasse le budget de {config.BUDGET_EUR_PAR_VIDEO:.2f} €/vidéo.\n")
+
     log_etape("Génération des images...")
     chemins_images = generer_images_pour_plans(plans, dossier, forcer=forcer_images)
 
@@ -324,7 +396,11 @@ def _poursuivre_production(
     chemin_sortie = dossier / workdir.VIDEO_FILENAME
     assembler_video(plans, chemins_images, chemins_voix, chemin_musique, chemin_sortie)
 
+    cout_final = couts.cout_total_eur(dossier)
     print(f"\nVidéo produite : {chemin_sortie}")
+    print(f"Coût estimé de cette production : {cout_final:.3f} € (estimation, tarifs vérifiés dans docs/fournisseurs.md).")
+    if cout_final > config.BUDGET_EUR_PAR_VIDEO:
+        print(f"Avertissement : ce coût estimé dépasse le budget de {config.BUDGET_EUR_PAR_VIDEO:.2f} €/vidéo.")
     return 0
 
 
@@ -336,9 +412,27 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{voix.nom} ({voix.genre})")
         return 0
 
+    cles_manquantes = _cles_manquantes()
+    if cles_manquantes:
+        print(
+            f"Erreur — réglage(s) manquant(s) : {', '.join(cles_manquantes)}. "
+            "Renseigne-les dans .env avant de lancer une production.",
+            file=sys.stderr,
+        )
+        return 1
+
     sujet = args.sujet.strip()
     if not sujet:
         print("Erreur — le sujet ne peut pas être vide.", file=sys.stderr)
+        return 1
+
+    if _sujet_trop_vague(sujet):
+        print(
+            "Erreur — le sujet est trop vague pour générer un script pertinent "
+            f"(moins de {config.SUJET_MOTS_SIGNIFICATIFS_MIN} mots significatifs). "
+            "Précise-le avec quelques mots clés supplémentaires (thème, angle ou public visé).",
+            file=sys.stderr,
+        )
         return 1
 
     duree_visee = args.duree
@@ -394,7 +488,9 @@ def main(argv: list[str] | None = None) -> int:
             with workdir.verrouiller(decision.dossier):
                 dossier = decision.dossier
                 if decision.regenerer_script:
-                    plans = _obtenir_script_valide(sujet, duree_visee, args.langue)
+                    couts_script: list[tuple[int, int]] = []
+                    plans = _obtenir_script_valide(sujet, duree_visee, args.langue, accumulateur=couts_script)
+                    couts.deverser_script(dossier, couts_script)  # dossier déjà existant : coût persisté quelle que soit l'issue
                     if plans is None:
                         print("Production abandonnée, aucun fichier n'a été modifié.")
                         return 0
@@ -431,13 +527,17 @@ def main(argv: list[str] | None = None) -> int:
                 print("Production abandonnée, aucun fichier n'a été créé.")
                 return 0
 
-        plans = _obtenir_script_valide(sujet, duree_visee, args.langue)
+        couts_script: list[tuple[int, int]] = []
+        plans = _obtenir_script_valide(sujet, duree_visee, args.langue, accumulateur=couts_script)
         if plans is None:
+            # Aucun dossier n'a jamais existé pour cet essai (PLAN Phase 1, P1-C3) : les
+            # appels éventuellement déjà faits ne peuvent pas être persistés quelque part.
             print("Production abandonnée, aucun fichier n'a été produit.")
             return 0
 
         dossier = workdir.create_workdir(sujet)
         with workdir.verrouiller(dossier):
+            couts.deverser_script(dossier, couts_script)
             sauvegarder_script(plans, dossier)
             workdir.sauvegarder_reglages(dossier, sujet, duree_visee, args.langue, args.voix)
             return _poursuivre_production(

@@ -59,7 +59,13 @@
 | P5-C6 | « Tout accepter » valide l'image courante et les suivantes sans redemander | `tests/test_images.py::test_tout_accepter_valide_limage_courante_et_les_suivantes_sans_redemander` + confirmé en réel |
 | P5-C7 | Dossier verrouillé par un autre lancement → refus avec message clair | `tests/test_p5_reprise.py::test_dossier_verrouille_refuse_la_reprise` |
 
-Couverture : 36/36 parcours (Phase 1 + Phase 2 + Phase 3 + Phase 4 + Phase 5).
+| P6-C1 | Production aboutie → coût total estimé affiché à la fin | `tests/test_p6_cout_erreurs.py::test_cout_final_affiche_et_libelle_comme_une_estimation` + `test_avertissement_final_si_le_cout_depasse_le_budget` + confirmé en réel (voir ci-dessous) |
+| P6-C2 | Clé d'accès manquante → message nommant le réglage, arrêt avant tout appel | `tests/test_p6_cout_erreurs.py::test_cle_anthropic_manquante_nomme_le_reglage_et_narrete_avant_tout_appel` + `test_cle_google_tts_manquante_nomme_le_reglage` + `test_cle_fal_manquante_nomme_le_reglage` + `test_plusieurs_cles_manquantes_sont_toutes_nommees` + confirmé en réel |
+| P6-C3 | Sujet vide → refus, aucune production ne démarre | `tests/test_cli.py::test_sujet_vide_retourne_erreur` |
+| P6-C4 | Sujet trop vague → refus explicite, pas de script produit quand même | `tests/test_p6_cout_erreurs.py::test_sujet_de_deux_mots_est_refuse_comme_trop_vague` + `test_sujet_uniquement_ponctuation_est_refuse` + `test_sujet_de_trois_mots_significatifs_est_accepte` + confirmé en réel |
+| P6-C5 | Panne / quota épuisé en cours de production → message distinct selon le cas, arrêt propre, dossier reprenable | `tests/test_p6_cout_erreurs.py::test_appeler_avec_tentatives_epuise_les_3_essais_puis_leve` + `test_appeler_avec_tentatives_ne_relance_jamais_une_erreur_de_cle_invalide` + `test_appeler_avec_tentatives_ne_relance_jamais_un_quota_epuise` + `test_log_erreur_distingue_les_categories` |
+
+Couverture : 41/41 parcours (Phase 1 + Phase 2 + Phase 3 + Phase 4 + Phase 5 + Phase 6).
 
 ### Invariants de sécurité des images (Phase 1, vérifiés avec la Phase 2)
 
@@ -93,6 +99,17 @@ Couverture : 36/36 parcours (Phase 1 + Phase 2 + Phase 3 + Phase 4 + Phase 5).
 | Sujet du visuel jamais rogné ni déformé | `tests/test_mise_en_page.py::test_dimensions_contenues_ne_depassent_jamais_la_zone` + `test_plan_en_clip_ne_rogne_jamais_le_sujet_de_image` |
 | Fond autour de l'image jamais un noir brut | `tests/test_mise_en_page.py::test_couleur_fond_image_repli_nest_jamais_noir_brut` + `tests/test_config.py::test_image_fond_couleur_secours_nest_jamais_noir_brut` |
 | Sécurité des images inchangée par la mise en page | inchangée (Phase 1/2, voir ci-dessus) — `fabrique/images.py` non modifié par la Phase 4 |
+
+### Invariants de coût et d'erreurs (Phase 6)
+
+| Invariant | Test |
+|---|---|
+| Aucune clé API n'apparaît jamais dans un message d'erreur, y compris quand elle voyage dans une URL avec paramètres (Google TTS) | `tests/test_p6_cout_erreurs.py::test_rediger_cle_retire_une_cle_integree_a_une_url_avec_parametres` + `test_fournisseurerror_redige_automatiquement_son_detail` + `test_log_erreur_naffiche_jamais_le_detail_brut` |
+| Relance bornée à 3 essais au total, attente 1 s puis 3 s, uniquement pour les erreurs transitoires (réseau, 429, 5xx) — jamais pour une clé invalide ni un quota épuisé | `tests/test_p6_cout_erreurs.py::test_appeler_avec_tentatives_respecte_le_delai_1s_puis_3s` + `test_appeler_avec_tentatives_epuise_les_3_essais_puis_leve` + `test_appeler_avec_tentatives_ne_relance_jamais_une_erreur_de_cle_invalide` + `test_appeler_avec_tentatives_ne_relance_jamais_un_quota_epuise` |
+| Aucun vrai `sleep` pendant les tests (relance mockée) | `tests/conftest.py::pas_de_vrai_sleep` (fixture autouse) — confirmé par la durée totale de la suite (< 15 s pour 270 tests, dont plusieurs relances à 3 tentatives) |
+| `cout.json` n'est jamais écrasé : chaque appel s'ajoute, le total cumule à travers plusieurs lancements du même dossier (survit à la reprise, Phase 5) | `tests/test_p6_cout_erreurs.py::test_enregistrer_saccumule_sans_ecraser_les_entrees_precedentes` + `test_cout_json_dun_lancement_precedent_nest_jamais_ecrase_par_une_reprise` + confirmé en réel |
+| Le coût affiché est toujours libellé comme une estimation, jamais présenté comme une facture réelle | `tests/test_p6_cout_erreurs.py::test_cout_final_affiche_et_libelle_comme_une_estimation` |
+| Annonce informative (non bloquante) avant les images ; confirmation bloquante seulement au-delà d'un multiple configurable du budget | `tests/test_p6_cout_erreurs.py::test_annonce_informative_avant_images_toujours_affichee` + `test_avertissement_simple_sous_le_seuil_de_blocage_ne_bloque_pas` + `test_confirmation_bloquante_au_dela_de_2x_le_budget_refus_narrete_les_images` + `test_confirmation_bloquante_au_dela_de_2x_le_budget_acceptee_continue` + `test_seuil_de_blocage_suit_le_multiplicateur_configure` + confirmé en réel |
 
 ### Invariants de reprise (Phase 5)
 
@@ -163,6 +180,22 @@ Trois essais réels, branche `feat/phase-5` :
 - **Changement de voix sur dossier terminé** : annonce de ce qui serait régénéré + confirmation `o/n` ; réponse refusée → aucun appel, aucun nouveau dossier créé (P5-C4/C5, correctif du 2026-12-06 — voir `/investigue` précédent).
 
 Constat UX (sans impact sur les critères, noté dans `docs/PLAN.md`) : le message « N dossiers inachevés trouvés » devient bruyant une fois `output/` chargé de nombreux essais de développement — amélioration à prévoir plus tard.
+
+Ce test réel n'a pas été rejoué par cette vérification (aucun appel API payant effectué) ; il sert de preuve d'exécution en conditions réelles en complément de la suite mockée.
+
+### Test réel du 2026-12-07 (Phase 6, coût et erreurs)
+
+Trois essais réels, branche `feat/phase-6` :
+
+- **Clé manquante** : `FAL_KEY` vidée dans `.env` → arrêt avant tout appel fournisseur, message nommant le réglage manquant (P6-C2).
+- **Sujet trop vague** : sujet « ça » → message de refus explicite, aucun script produit (P6-C4).
+- **Production réelle de 15 s** : sujet « 3 tâches à automatiser dans une petite entreprise », voix `fr-FR-Standard-B`, 2 plans. Dossier : `output/20261207-095422-3-taches-a-automatiser-dans-une-petite-entreprise/`.
+  - Durée du `video.mp4` mesurée (`ffprobe`) : **13,75 s**, dans la plage attendue 10-20 s pour une cible de 15 s ✓. Format confirmé 1080×1920 (9:16).
+  - `cout.json` inspecté directement : 6 entrées (2 `script` — une génération initiale et une correction de durée, 2 `voix`, 2 `images`), jamais écrasées (chaque entrée s'ajoute) ✓.
+  - Coût recalculé à partir de ces 6 entrées et des tarifs de `fabrique/config.py` : **≈ 0,0069 €**, cohérent avec les 0,007 € annoncés par l'utilisateur avant la génération des images (P6-C1, invariant de calcul confirmé en conditions réelles).
+  - Annonce avant les images vue par l'utilisateur, coût final affiché à la fin — comportement non bloquant conforme (coût bien sous le budget de 0,20 €, aucune confirmation demandée).
+
+Constat UX (sans impact sur les critères, noté dans `docs/PLAN.md`) : « tout accepter » a été tapé par erreur à la place de « accepter » pendant cet essai — à surveiller, une confirmation supplémentaire avant d'activer « tout accepter » est envisagée pour plus tard.
 
 Ce test réel n'a pas été rejoué par cette vérification (aucun appel API payant effectué) ; il sert de preuve d'exécution en conditions réelles en complément de la suite mockée.
 

@@ -10,9 +10,9 @@ PLANS_EXEMPLE = [Plan(numero=1, texte="Un plan " + " ".join(["mot"] * 88) + ".",
 
 def test_p5_c1_reprend_script_et_voix_sans_les_regenerer(tmp_path, monkeypatch):
     monkeypatch.setattr("fabrique.workdir.OUTPUT_ROOT", tmp_path)
-    dossier = workdir.create_workdir("les abeilles", racine=tmp_path)
+    dossier = workdir.create_workdir("les abeilles du jardin", racine=tmp_path)
     sauvegarder_script(PLANS_EXEMPLE, dossier)
-    workdir.sauvegarder_reglages(dossier, "les abeilles", 30, "fr", "fr-FR-Standard-A")
+    workdir.sauvegarder_reglages(dossier, "les abeilles du jardin", 30, "fr", "fr-FR-Standard-A")
     (dossier / "voix_plan_1.mp3").write_bytes(b"voix-existante")
 
     with (
@@ -27,7 +27,7 @@ def test_p5_c1_reprend_script_et_voix_sans_les_regenerer(tmp_path, monkeypatch):
     ):
         from fabrique.cli import main
 
-        code = main(["--sujet", "les abeilles"])
+        code = main(["--sujet", "les abeilles du jardin"])
 
     assert code == 0
     script_mock.assert_not_called()
@@ -41,9 +41,9 @@ def test_p5_c1_reprend_script_et_voix_sans_les_regenerer(tmp_path, monkeypatch):
 def test_p5_c2_image_supprimee_est_seule_regeneree(tmp_path):
     # Couvre la mécanique CLI (forcer=False) ; le comportement fin par-fichier de
     # generer_images_pour_plans est testé dans tests/test_images.py.
-    dossier = workdir.create_workdir("les abeilles", racine=tmp_path)
+    dossier = workdir.create_workdir("les abeilles du jardin", racine=tmp_path)
     sauvegarder_script(PLANS_EXEMPLE, dossier)
-    workdir.sauvegarder_reglages(dossier, "les abeilles", 30, "fr", "fr-FR-Standard-A")
+    workdir.sauvegarder_reglages(dossier, "les abeilles du jardin", 30, "fr", "fr-FR-Standard-A")
     (dossier / "voix_plan_1.mp3").write_bytes(b"voix")
     # image_plan_1.png absente (supprimée manuellement) : doit être régénérée, pas forcée.
 
@@ -59,7 +59,7 @@ def test_p5_c2_image_supprimee_est_seule_regeneree(tmp_path):
     ):
         from fabrique.cli import main
 
-        code = main(["--sujet", "les abeilles"])
+        code = main(["--sujet", "les abeilles du jardin"])
 
     assert code == 0
     script_mock.assert_not_called()
@@ -68,8 +68,8 @@ def test_p5_c2_image_supprimee_est_seule_regeneree(tmp_path):
 
 def test_p5_c3_production_deja_terminee_arrete_immediatement(tmp_path, capsys, monkeypatch):
     monkeypatch.setattr("fabrique.workdir.OUTPUT_ROOT", tmp_path)
-    dossier = workdir.create_workdir("les abeilles", racine=tmp_path)
-    workdir.sauvegarder_reglages(dossier, "les abeilles", 30, "fr", "fr-FR-Standard-A")
+    dossier = workdir.create_workdir("les abeilles du jardin", racine=tmp_path)
+    workdir.sauvegarder_reglages(dossier, "les abeilles du jardin", 30, "fr", "fr-FR-Standard-A")
     (dossier / "video.mp4").write_bytes(b"video-finale")
 
     with (
@@ -79,7 +79,7 @@ def test_p5_c3_production_deja_terminee_arrete_immediatement(tmp_path, capsys, m
     ):
         from fabrique.cli import main
 
-        code = main(["--sujet", "les abeilles"])
+        code = main(["--sujet", "les abeilles du jardin"])
 
     assert code == 0
     assert str(dossier / "video.mp4") in capsys.readouterr().out
@@ -91,9 +91,9 @@ def test_p5_c3_production_deja_terminee_arrete_immediatement(tmp_path, capsys, m
 
 def test_p5_c4_voix_differente_annonce_et_regenere_seulement_la_voix(tmp_path, monkeypatch):
     monkeypatch.setattr("fabrique.workdir.OUTPUT_ROOT", tmp_path)
-    dossier = workdir.create_workdir("les abeilles", racine=tmp_path)
+    dossier = workdir.create_workdir("les abeilles du jardin", racine=tmp_path)
     sauvegarder_script(PLANS_EXEMPLE, dossier)
-    workdir.sauvegarder_reglages(dossier, "les abeilles", 30, "fr", "fr-FR-Standard-A")
+    workdir.sauvegarder_reglages(dossier, "les abeilles du jardin", 30, "fr", "fr-FR-Standard-A")
     (dossier / "voix_plan_1.mp3").write_bytes(b"voix")
     (dossier / "image_plan_1.png").write_bytes(b"image")
 
@@ -109,7 +109,7 @@ def test_p5_c4_voix_differente_annonce_et_regenere_seulement_la_voix(tmp_path, m
     ):
         from fabrique.cli import main
 
-        code = main(["--sujet", "les abeilles", "--voix", "fr-FR-Standard-B"])
+        code = main(["--sujet", "les abeilles du jardin", "--voix", "fr-FR-Standard-B"])
 
     assert code == 0
     script_mock.assert_not_called()  # script réutilisé : seule la voix change
@@ -120,9 +120,9 @@ def test_p5_c4_voix_differente_annonce_et_regenere_seulement_la_voix(tmp_path, m
 
 def test_p5_c5_confirmation_refusee_narrete_sans_rien_modifier(tmp_path, capsys, monkeypatch):
     monkeypatch.setattr("fabrique.workdir.OUTPUT_ROOT", tmp_path)
-    dossier = workdir.create_workdir("les abeilles", racine=tmp_path)
+    dossier = workdir.create_workdir("les abeilles du jardin", racine=tmp_path)
     sauvegarder_script(PLANS_EXEMPLE, dossier)
-    workdir.sauvegarder_reglages(dossier, "les abeilles", 30, "fr", "fr-FR-Standard-A")
+    workdir.sauvegarder_reglages(dossier, "les abeilles du jardin", 30, "fr", "fr-FR-Standard-A")
     (dossier / "voix_plan_1.mp3").write_bytes(b"voix-intacte")
 
     with (
@@ -133,7 +133,7 @@ def test_p5_c5_confirmation_refusee_narrete_sans_rien_modifier(tmp_path, capsys,
     ):
         from fabrique.cli import main
 
-        code = main(["--sujet", "les abeilles", "--voix", "fr-FR-Standard-B"])
+        code = main(["--sujet", "les abeilles du jardin", "--voix", "fr-FR-Standard-B"])
 
     assert code == 0
     assert "abandonnée" in capsys.readouterr().out
@@ -146,9 +146,9 @@ def test_p5_c5_confirmation_refusee_narrete_sans_rien_modifier(tmp_path, capsys,
 
 def test_p5_c4_langue_differente_regenere_script_voix_et_images(tmp_path, monkeypatch):
     monkeypatch.setattr("fabrique.workdir.OUTPUT_ROOT", tmp_path)
-    dossier = workdir.create_workdir("les abeilles", racine=tmp_path)
+    dossier = workdir.create_workdir("les abeilles du jardin", racine=tmp_path)
     sauvegarder_script(PLANS_EXEMPLE, dossier)
-    workdir.sauvegarder_reglages(dossier, "les abeilles", 30, "fr", "fr-FR-Standard-A")
+    workdir.sauvegarder_reglages(dossier, "les abeilles du jardin", 30, "fr", "fr-FR-Standard-A")
     (dossier / "voix_plan_1.mp3").write_bytes(b"voix")
     (dossier / "image_plan_1.png").write_bytes(b"image")
 
@@ -167,7 +167,7 @@ def test_p5_c4_langue_differente_regenere_script_voix_et_images(tmp_path, monkey
     ):
         from fabrique.cli import main
 
-        code = main(["--sujet", "les abeilles", "--langue", "es"])
+        code = main(["--sujet", "les abeilles du jardin", "--langue", "es"])
 
     assert code == 0
     script_mock.assert_called_once()  # script régénéré (langue différente)
@@ -178,9 +178,9 @@ def test_p5_c4_langue_differente_regenere_script_voix_et_images(tmp_path, monkey
 
 def test_nouveau_force_une_nouvelle_production_meme_dossier_inacheve(tmp_path, monkeypatch):
     monkeypatch.setattr("fabrique.workdir.OUTPUT_ROOT", tmp_path)
-    ancien = workdir.create_workdir("les abeilles", racine=tmp_path)
+    ancien = workdir.create_workdir("les abeilles du jardin", racine=tmp_path)
     sauvegarder_script(PLANS_EXEMPLE, ancien)
-    workdir.sauvegarder_reglages(ancien, "les abeilles", 30, "fr", "fr-FR-Standard-A")
+    workdir.sauvegarder_reglages(ancien, "les abeilles du jardin", 30, "fr", "fr-FR-Standard-A")
 
     with (
         patch("fabrique.cli.generer_script", return_value=PLANS_EXEMPLE) as script_mock,
@@ -195,7 +195,7 @@ def test_nouveau_force_une_nouvelle_production_meme_dossier_inacheve(tmp_path, m
     ):
         from fabrique.cli import main
 
-        code = main(["--sujet", "les abeilles", "--nouveau"])
+        code = main(["--sujet", "les abeilles du jardin", "--nouveau"])
 
     assert code == 0
     script_mock.assert_called_once()
@@ -205,9 +205,9 @@ def test_nouveau_force_une_nouvelle_production_meme_dossier_inacheve(tmp_path, m
 
 def test_nouveau_force_une_nouvelle_production_meme_sujet_termine(tmp_path, monkeypatch):
     monkeypatch.setattr("fabrique.workdir.OUTPUT_ROOT", tmp_path)
-    ancien = workdir.create_workdir("les abeilles", racine=tmp_path)
+    ancien = workdir.create_workdir("les abeilles du jardin", racine=tmp_path)
     sauvegarder_script(PLANS_EXEMPLE, ancien)
-    workdir.sauvegarder_reglages(ancien, "les abeilles", 30, "fr", "fr-FR-Standard-A")
+    workdir.sauvegarder_reglages(ancien, "les abeilles du jardin", 30, "fr", "fr-FR-Standard-A")
     (ancien / "video.mp4").write_bytes(b"video-finale")
 
     with (
@@ -223,7 +223,7 @@ def test_nouveau_force_une_nouvelle_production_meme_sujet_termine(tmp_path, monk
     ):
         from fabrique.cli import main
 
-        code = main(["--sujet", "les abeilles", "--nouveau"])
+        code = main(["--sujet", "les abeilles du jardin", "--nouveau"])
 
     assert code == 0
     script_mock.assert_called_once()
@@ -237,9 +237,9 @@ def test_production_terminee_avec_reglages_differents_annonce_et_demande_confirm
     # changement de réglage — l'annonce + confirmation s'applique ici aussi, comme pour
     # une reprise, sauf --nouveau explicite (déjà sans confirmation, voir le test dédié).
     monkeypatch.setattr("fabrique.workdir.OUTPUT_ROOT", tmp_path)
-    ancien = workdir.create_workdir("les abeilles", racine=tmp_path)
+    ancien = workdir.create_workdir("les abeilles du jardin", racine=tmp_path)
     sauvegarder_script(PLANS_EXEMPLE, ancien)
-    workdir.sauvegarder_reglages(ancien, "les abeilles", 30, "fr", "fr-FR-Standard-A")
+    workdir.sauvegarder_reglages(ancien, "les abeilles du jardin", 30, "fr", "fr-FR-Standard-A")
     (ancien / "video.mp4").write_bytes(b"video-finale")
 
     with (
@@ -256,7 +256,7 @@ def test_production_terminee_avec_reglages_differents_annonce_et_demande_confirm
     ):
         from fabrique.cli import main
 
-        code = main(["--sujet", "les abeilles", "--duree", "15"])
+        code = main(["--sujet", "les abeilles du jardin", "--duree", "15"])
 
     assert code == 0
     sortie = capsys.readouterr().out
@@ -271,9 +271,9 @@ def test_production_terminee_avec_reglages_differents_annonce_et_demande_confirm
 
 def test_production_terminee_avec_reglages_differents_refus_narrete_sans_rien_appeler(tmp_path, capsys, monkeypatch):
     monkeypatch.setattr("fabrique.workdir.OUTPUT_ROOT", tmp_path)
-    ancien = workdir.create_workdir("les abeilles", racine=tmp_path)
+    ancien = workdir.create_workdir("les abeilles du jardin", racine=tmp_path)
     sauvegarder_script(PLANS_EXEMPLE, ancien)
-    workdir.sauvegarder_reglages(ancien, "les abeilles", 30, "fr", "fr-FR-Standard-A")
+    workdir.sauvegarder_reglages(ancien, "les abeilles du jardin", 30, "fr", "fr-FR-Standard-A")
     (ancien / "video.mp4").write_bytes(b"video-finale")
 
     with (
@@ -284,7 +284,7 @@ def test_production_terminee_avec_reglages_differents_refus_narrete_sans_rien_ap
     ):
         from fabrique.cli import main
 
-        code = main(["--sujet", "les abeilles", "--duree", "15"])
+        code = main(["--sujet", "les abeilles du jardin", "--duree", "15"])
 
     assert code == 0
     assert "abandonnée" in capsys.readouterr().out
@@ -298,9 +298,9 @@ def test_production_terminee_avec_reglages_differents_refus_narrete_sans_rien_ap
 
 def test_production_terminee_avec_reglages_differents_reponse_vide_vaut_refus(tmp_path, monkeypatch):
     monkeypatch.setattr("fabrique.workdir.OUTPUT_ROOT", tmp_path)
-    ancien = workdir.create_workdir("les abeilles", racine=tmp_path)
+    ancien = workdir.create_workdir("les abeilles du jardin", racine=tmp_path)
     sauvegarder_script(PLANS_EXEMPLE, ancien)
-    workdir.sauvegarder_reglages(ancien, "les abeilles", 30, "fr", "fr-FR-Standard-A")
+    workdir.sauvegarder_reglages(ancien, "les abeilles du jardin", 30, "fr", "fr-FR-Standard-A")
     (ancien / "video.mp4").write_bytes(b"video-finale")
 
     with (
@@ -309,7 +309,7 @@ def test_production_terminee_avec_reglages_differents_reponse_vide_vaut_refus(tm
     ):
         from fabrique.cli import main
 
-        code = main(["--sujet", "les abeilles", "--duree", "15"])
+        code = main(["--sujet", "les abeilles du jardin", "--duree", "15"])
 
     assert code == 0
     script_mock.assert_not_called()
@@ -320,13 +320,13 @@ def test_plusieurs_dossiers_inacheves_annonce_lequel_est_repris(tmp_path, capsys
     import time
 
     monkeypatch.setattr("fabrique.workdir.OUTPUT_ROOT", tmp_path)
-    dossier_1 = workdir.create_workdir("les abeilles", racine=tmp_path)
+    dossier_1 = workdir.create_workdir("les abeilles du jardin", racine=tmp_path)
     sauvegarder_script(PLANS_EXEMPLE, dossier_1)
-    workdir.sauvegarder_reglages(dossier_1, "les abeilles", 30, "fr", "fr-FR-Standard-A")
+    workdir.sauvegarder_reglages(dossier_1, "les abeilles du jardin", 30, "fr", "fr-FR-Standard-A")
     time.sleep(1.1)
-    dossier_2 = workdir.create_workdir("les abeilles", racine=tmp_path)
+    dossier_2 = workdir.create_workdir("les abeilles du jardin", racine=tmp_path)
     sauvegarder_script(PLANS_EXEMPLE, dossier_2)
-    workdir.sauvegarder_reglages(dossier_2, "les abeilles", 30, "fr", "fr-FR-Standard-A")
+    workdir.sauvegarder_reglages(dossier_2, "les abeilles du jardin", 30, "fr", "fr-FR-Standard-A")
 
     with (
         patch("fabrique.cli.generer_script") as script_mock,
@@ -339,7 +339,7 @@ def test_plusieurs_dossiers_inacheves_annonce_lequel_est_repris(tmp_path, capsys
     ):
         from fabrique.cli import main
 
-        code = main(["--sujet", "les abeilles"])
+        code = main(["--sujet", "les abeilles du jardin"])
 
     assert code == 0
     sortie = capsys.readouterr().out
@@ -351,9 +351,9 @@ def test_plusieurs_dossiers_inacheves_annonce_lequel_est_repris(tmp_path, capsys
 def test_dossier_verrouille_refuse_la_reprise(tmp_path, capsys, monkeypatch):
     monkeypatch.setattr("fabrique.workdir.OUTPUT_ROOT", tmp_path)
     monkeypatch.setattr("fabrique.workdir._pid_actif", lambda pid: True)
-    dossier = workdir.create_workdir("les abeilles", racine=tmp_path)
+    dossier = workdir.create_workdir("les abeilles du jardin", racine=tmp_path)
     sauvegarder_script(PLANS_EXEMPLE, dossier)
-    workdir.sauvegarder_reglages(dossier, "les abeilles", 30, "fr", "fr-FR-Standard-A")
+    workdir.sauvegarder_reglages(dossier, "les abeilles du jardin", 30, "fr", "fr-FR-Standard-A")
     (dossier / ".lock").write_text("424242")
 
     with (
@@ -362,7 +362,7 @@ def test_dossier_verrouille_refuse_la_reprise(tmp_path, capsys, monkeypatch):
     ):
         from fabrique.cli import main
 
-        code = main(["--sujet", "les abeilles"])
+        code = main(["--sujet", "les abeilles du jardin"])
 
     assert code == 1
     assert "utilisé" in capsys.readouterr().err
@@ -373,7 +373,7 @@ def test_dossier_verrouille_refuse_la_reprise(tmp_path, capsys, monkeypatch):
 def test_dossier_sans_reglages_reste_reprenable_sans_erreur_ni_confirmation(tmp_path, monkeypatch):
     # "les anciens dossiers sans reglages.json restent reprenables, sans erreur."
     monkeypatch.setattr("fabrique.workdir.OUTPUT_ROOT", tmp_path)
-    dossier = workdir.create_workdir("les abeilles", racine=tmp_path)
+    dossier = workdir.create_workdir("les abeilles du jardin", racine=tmp_path)
     sauvegarder_script(PLANS_EXEMPLE, dossier)
     # Pas de reglages.json (ancien format, avant la Phase 5).
 
@@ -389,7 +389,7 @@ def test_dossier_sans_reglages_reste_reprenable_sans_erreur_ni_confirmation(tmp_
     ):
         from fabrique.cli import main
 
-        code = main(["--sujet", "les abeilles"])
+        code = main(["--sujet", "les abeilles du jardin"])
 
     assert code == 0
     script_mock.assert_not_called()

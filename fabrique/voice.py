@@ -5,7 +5,7 @@ from pathlib import Path
 import requests
 from moviepy import AudioFileClip
 
-from fabrique import config
+from fabrique import config, couts, erreurs
 from fabrique.logs import FournisseurError
 from fabrique.script import Plan
 
@@ -70,18 +70,25 @@ def valider_coherence_langue_voix(langue: str, voix: str) -> None:
 
 def _appeler_google_tts(texte: str, voix: str) -> bytes:
     if not config.GOOGLE_TTS_API_KEY:
-        raise FournisseurError("Google Cloud TTS (voix)", "synthèse vocale", "GOOGLE_TTS_API_KEY manquante")
+        raise FournisseurError(
+            "Google Cloud TTS (voix)", "synthèse vocale", "GOOGLE_TTS_API_KEY manquante", categorie="cle_invalide"
+        )
 
     payload = {
         "input": {"text": texte},
         "voice": {"languageCode": _code_langue_depuis_voix(voix), "name": voix},
         "audioConfig": {"audioEncoding": "MP3"},
     }
-    try:
+
+    def appel():
+        # La clé voyage en paramètre d'URL (params=), pas en en-tête : une exception
+        # réseau peut donc inclure l'URL complète, clé comprise — FournisseurError la
+        # rédige systématiquement (voir fabrique.logs.rediger_cle, PLAN Phase 6).
         reponse = requests.post(API_URL, params={"key": config.GOOGLE_TTS_API_KEY}, json=payload, timeout=30)
         reponse.raise_for_status()
-    except Exception as exc:
-        raise FournisseurError("Google Cloud TTS (voix)", "synthèse vocale", str(exc)) from exc
+        return reponse
+
+    reponse = erreurs.appeler_avec_tentatives(appel, "Google Cloud TTS (voix)", "synthèse vocale")
 
     audio_base64 = reponse.json().get("audioContent")
     if not audio_base64:
@@ -91,6 +98,7 @@ def _appeler_google_tts(texte: str, voix: str) -> bytes:
 
 def generer_voix(texte: str, chemin_sortie: Path, voix: str = VOIX_PAR_DEFAUT) -> Path:
     chemin_sortie.write_bytes(_appeler_google_tts(texte, voix))
+    couts.enregistrer_voix(chemin_sortie.parent, len(texte))
     return chemin_sortie
 
 

@@ -42,27 +42,27 @@ def test_lister_voix_es_ne_montre_que_l_espagnol(capsys):
 
 
 def test_nouveau_absent_par_defaut():
-    args = parse_args(["--sujet", "les abeilles"])
+    args = parse_args(["--sujet", "les abeilles du jardin"])
     assert args.nouveau is False
 
 
 def test_nouveau_active_avec_le_flag():
-    args = parse_args(["--sujet", "les abeilles", "--nouveau"])
+    args = parse_args(["--sujet", "les abeilles du jardin", "--nouveau"])
     assert args.nouveau is True
 
 
 def test_langue_invalide_retourne_erreur():
     with pytest.raises(SystemExit):
-        parse_args(["--sujet", "les abeilles", "--langue", "de"])
+        parse_args(["--sujet", "les abeilles du jardin", "--langue", "de"])
 
 
 def test_duree_hors_bornes_retourne_erreur(capsys):
-    code = main(["--sujet", "les abeilles", "--duree", "5"])
+    code = main(["--sujet", "les abeilles du jardin", "--duree", "5"])
     assert code == 1
     assert "durée" in capsys.readouterr().err.lower()
 
 
 def test_duree_trop_longue_retourne_erreur(capsys):
-    code = main(["--sujet", "les abeilles", "--duree", "90"])
+    code = main(["--sujet", "les abeilles du jardin", "--duree", "90"])
     assert code == 1
     assert "durée" in capsys.readouterr().err.lower()

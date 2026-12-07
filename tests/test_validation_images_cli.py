@@ -23,7 +23,7 @@ def test_image_refusee_arrete_sans_assembler_ni_video(tmp_path, capsys, monkeypa
     ):
         from fabrique.cli import main
 
-        code = main(["--sujet", "les abeilles"])
+        code = main(["--sujet", "les abeilles du jardin"])
 
     assert code == 0
     assert "refusée" in capsys.readouterr().out

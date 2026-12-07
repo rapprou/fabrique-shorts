@@ -26,3 +26,21 @@ def _connexion_bloquee(*args, **kwargs):
 def bloquer_acces_reseau(monkeypatch):
     monkeypatch.setattr(socket.socket, "connect", _connexion_bloquee)
     monkeypatch.setattr(socket, "create_connection", _connexion_bloquee)
+
+
+@pytest.fixture(autouse=True)
+def cles_api_par_defaut(monkeypatch):
+    """Clés fictives par défaut pour tous les tests (PLAN Phase 6) : la vérification des
+    3 clés au démarrage de main() ne doit jamais dépendre d'un .env local — un test qui
+    veut vérifier le cas « clé manquante » écrase explicitement l'une d'elles."""
+    monkeypatch.setattr("fabrique.config.ANTHROPIC_API_KEY", "fausse-cle-anthropic")
+    monkeypatch.setattr("fabrique.config.GOOGLE_TTS_API_KEY", "fausse-cle-google")
+    monkeypatch.setattr("fabrique.config.FAL_KEY", "fausse-cle-fal")
+
+
+@pytest.fixture(autouse=True)
+def pas_de_vrai_sleep(monkeypatch):
+    """Aucune tentative fournisseur ne doit vraiment attendre pendant les tests (PLAN
+    Phase 6, « aucun vrai sleep ») — un test dédié à la relance peut toujours vérifier
+    les délais via les arguments d'appel du mock."""
+    monkeypatch.setattr("fabrique.erreurs.time.sleep", lambda secondes: None)
