@@ -16,5 +16,7 @@ def test_document_contient_prix_url_et_date_pour_chaque_fournisseur():
     ]:
         assert fournisseur in contenu
         assert url in contenu
-    assert contenu.count("Date de vérification") == 3
-    assert contenu.count("Prix") >= 3
+    # 3 fournisseurs par défaut (Phase 1) + 3 rôles couverts par le fournisseur
+    # alternatif OpenAI (Phase 7, PLAN P7-C3/C4) : 6 entrées vérifiées au total.
+    assert contenu.count("Date de vérification") == 6
+    assert contenu.count("Prix") >= 6

@@ -9,7 +9,13 @@ from fabrique import config, couts, erreurs
 from fabrique.logs import FournisseurError
 from fabrique.script import Plan
 
-API_URL = "https://texttospeech.googleapis.com/v1/text:synthesize"
+API_URL_GOOGLE = "https://texttospeech.googleapis.com/v1/text:synthesize"
+API_URL_OPENAI = "https://api.openai.com/v1/audio/speech"
+MODELE_OPENAI = "tts-1"
+
+# Fournisseurs de voix reconnus (PLAN Phase 7) — "google_tts" reste le défaut, choisi par
+# VOICE_PROVIDER ; rien ne change si ce réglage n'est pas configuré.
+FOURNISSEURS_CONNUS = ("google_tts", "openai")
 
 
 @dataclass(frozen=True)
@@ -38,17 +44,34 @@ VOIX_PAR_LANGUE: dict[str, list[Voix]] = {"fr": VOIX_FR, "es": VOIX_ES}
 VOIX_PAR_DEFAUT_PAR_LANGUE: dict[str, str] = {"fr": VOIX_FR[0].nom, "es": VOIX_ES[0].nom}
 VOIX_PAR_DEFAUT = VOIX_PAR_DEFAUT_PAR_LANGUE[config.LANGUE_PAR_DEFAUT]
 
+# Voix OpenAI (PLAN Phase 7) : noms génériques, pas de code langue dans le nom — le
+# modèle lit le texte dans la langue du texte lui-même, pas dans celle du nom de la voix.
+# Un seul catalogue, partagé entre fr et es (contrairement à Google, qui a un catalogue
+# distinct par langue).
+VOIX_OPENAI: list[Voix] = [
+    Voix(nom="alloy", genre="homme"),
+    Voix(nom="nova", genre="femme"),
+    Voix(nom="onyx", genre="homme"),
+    Voix(nom="shimmer", genre="femme"),
+]
+VOIX_OPENAI_PAR_DEFAUT = VOIX_OPENAI[0].nom
+
 
 class LangueVoixIncoherenteError(Exception):
-    """La voix demandée ne correspond pas à la langue demandée (PLAN Phase 3, P3-C4) —
-    levée avant tout appel fournisseur, jamais après."""
+    """La voix demandée ne correspond pas à la langue demandée (PLAN Phase 3, P3-C4), ou
+    n'est pas reconnue par le fournisseur de voix configuré (PLAN Phase 7) — levée avant
+    tout appel fournisseur, jamais après."""
 
 
 def lister_voix(langue: str = config.LANGUE_PAR_DEFAUT) -> list[Voix]:
+    if config.VOICE_PROVIDER == "openai":
+        return VOIX_OPENAI
     return VOIX_PAR_LANGUE[langue]
 
 
 def voix_par_defaut(langue: str) -> str:
+    if config.VOICE_PROVIDER == "openai":
+        return VOIX_OPENAI_PAR_DEFAUT
     return VOIX_PAR_DEFAUT_PAR_LANGUE[langue]
 
 
@@ -60,12 +83,44 @@ def _code_langue_depuis_voix(voix: str) -> str:
 
 
 def valider_coherence_langue_voix(langue: str, voix: str) -> None:
+    if config.VOICE_PROVIDER == "openai":
+        # Pas de code langue dans le nom (voix multilingue) : la seule cohérence
+        # vérifiable est que la voix appartienne au catalogue OpenAI.
+        noms_valides = [v.nom for v in VOIX_OPENAI]
+        if voix not in noms_valides:
+            raise LangueVoixIncoherenteError(
+                f"La voix « {voix} » n'est pas reconnue pour le fournisseur OpenAI "
+                f"(voix disponibles : {', '.join(noms_valides)})."
+            )
+        return
+
     code_attendu = {"fr": "fr-FR", "es": "es-ES"}[langue]
     if _code_langue_depuis_voix(voix) != code_attendu:
         raise LangueVoixIncoherenteError(
             f"La voix « {voix} » ne correspond pas à la langue demandée ({langue}) — "
             f"attendu un nom de voix commençant par « {code_attendu}- »."
         )
+
+
+def erreur_fournisseur_configure() -> str | None:
+    """None si VOICE_PROVIDER est reconnu, sinon un message clair en français nommant le
+    réglage et ses valeurs possibles (PLAN Phase 7) — vérifié avant tout appel."""
+    if config.VOICE_PROVIDER not in FOURNISSEURS_CONNUS:
+        return (
+            f"VOICE_PROVIDER « {config.VOICE_PROVIDER} » inconnu "
+            f"(valeurs possibles : {', '.join(FOURNISSEURS_CONNUS)})"
+        )
+    return None
+
+
+def cle_manquante_pour_fournisseur() -> str | None:
+    """Nom de la variable de clé manquante pour le fournisseur de voix configuré, ou None
+    si tout est en ordre — jamais la valeur de la clé (PLAN Phase 7)."""
+    if config.VOICE_PROVIDER == "google_tts":
+        return None if config.GOOGLE_TTS_API_KEY else "GOOGLE_TTS_API_KEY"
+    if config.VOICE_PROVIDER == "openai":
+        return None if config.OPENAI_API_KEY else "OPENAI_API_KEY"
+    return None  # fournisseur inconnu : signalé par erreur_fournisseur_configure()
 
 
 def _appeler_google_tts(texte: str, voix: str) -> bytes:
@@ -84,7 +139,7 @@ def _appeler_google_tts(texte: str, voix: str) -> bytes:
         # La clé voyage en paramètre d'URL (params=), pas en en-tête : une exception
         # réseau peut donc inclure l'URL complète, clé comprise — FournisseurError la
         # rédige systématiquement (voir fabrique.logs.rediger_cle, PLAN Phase 6).
-        reponse = requests.post(API_URL, params={"key": config.GOOGLE_TTS_API_KEY}, json=payload, timeout=30)
+        reponse = requests.post(API_URL_GOOGLE, params={"key": config.GOOGLE_TTS_API_KEY}, json=payload, timeout=30)
         reponse.raise_for_status()
         return reponse
 
@@ -96,9 +151,37 @@ def _appeler_google_tts(texte: str, voix: str) -> bytes:
     return base64.b64decode(audio_base64)
 
 
+def _appeler_openai_tts(texte: str, voix: str) -> bytes:
+    if not config.OPENAI_API_KEY:
+        raise FournisseurError(
+            "OpenAI (voix)", "synthèse vocale", "OPENAI_API_KEY manquante", categorie="cle_invalide"
+        )
+
+    payload = {"model": MODELE_OPENAI, "input": texte, "voice": voix, "response_format": "mp3"}
+    headers = {"Authorization": f"Bearer {config.OPENAI_API_KEY}"}
+
+    def appel():
+        reponse = requests.post(API_URL_OPENAI, json=payload, headers=headers, timeout=30)
+        reponse.raise_for_status()
+        return reponse
+
+    # L'API OpenAI renvoie l'audio brut directement (pas de JSON à décoder, contrairement
+    # à Google qui encode en base64 dans une enveloppe JSON).
+    reponse = erreurs.appeler_avec_tentatives(appel, "OpenAI (voix)", "synthèse vocale")
+    return reponse.content
+
+
+def _appeler_fournisseur(texte: str, voix: str) -> bytes:
+    if config.VOICE_PROVIDER == "google_tts":
+        return _appeler_google_tts(texte, voix)
+    if config.VOICE_PROVIDER == "openai":
+        return _appeler_openai_tts(texte, voix)
+    raise FournisseurError("Configuration", "choix du fournisseur de voix", erreur_fournisseur_configure())
+
+
 def generer_voix(texte: str, chemin_sortie: Path, voix: str = VOIX_PAR_DEFAUT) -> Path:
-    chemin_sortie.write_bytes(_appeler_google_tts(texte, voix))
-    couts.enregistrer_voix(chemin_sortie.parent, len(texte))
+    chemin_sortie.write_bytes(_appeler_fournisseur(texte, voix))
+    couts.enregistrer_voix(chemin_sortie.parent, config.VOICE_PROVIDER, len(texte))
     return chemin_sortie
 
 

@@ -224,6 +224,8 @@ Le fournisseur de script, de voix ou d'images peut être changé par un réglage
 
 - [ ] **P7-C1** : l'utilisateur change le réglage du fournisseur d'images en configuration puis lance une production, les images produites proviennent du nouveau fournisseur sans aucune autre modification du parcours.
 - [ ] **P7-C2** : l'utilisateur restaure le réglage initial, une nouvelle production utilise de nouveau le fournisseur d'origine.
+- [ ] **P7-C3** : l'utilisateur change le réglage du fournisseur de script en configuration puis lance une production, le script produit provient du nouveau fournisseur sans aucune autre modification du parcours.
+- [ ] **P7-C4** : l'utilisateur change le réglage du fournisseur de voix en configuration puis lance une production, la voix produite provient du nouveau fournisseur sans aucune autre modification du parcours.
 
 ## Bloquée par
 

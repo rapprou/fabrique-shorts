@@ -2,12 +2,19 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
+import requests
 from anthropic import Anthropic
 
 from fabrique import config, erreurs
 from fabrique.logs import FournisseurError, log_etape
 
 MODELE = "claude-haiku-5-5"
+MODELE_OPENAI = "gpt-4o-mini"
+API_URL_OPENAI = "https://api.openai.com/v1/chat/completions"
+
+# Fournisseurs de script reconnus (PLAN Phase 7) — "anthropic" reste le défaut, choisi
+# par SCRIPT_PROVIDER ; rien ne change si ce réglage n'est pas configuré.
+FOURNISSEURS_CONNUS = ("anthropic", "openai")
 
 PROMPT_SYSTEME = """Tu écris des scripts pour des vidéos verticales courtes (shorts).
 Découpe toujours ta réponse en plans numérotés. Pour chaque plan, donne exactement deux lignes :
@@ -112,8 +119,117 @@ def _appeler_anthropic(
             f"aucun bloc texte dans la réponse (stop_reason={reponse.stop_reason})",
         )
     if accumulateur is not None:
-        accumulateur.append((reponse.usage.input_tokens, reponse.usage.output_tokens))
+        accumulateur.append(("anthropic", reponse.usage.input_tokens, reponse.usage.output_tokens))
     return "".join(blocs_texte), reponse.stop_reason
+
+
+def _appeler_openai_script(
+    sujet: str,
+    duree: float,
+    consigne_supplementaire: str = "",
+    langue: str = config.LANGUE_PAR_DEFAUT,
+    accumulateur: list[tuple[str, int, int]] | None = None,
+) -> tuple[str, str]:
+    """Même gabarit PROMPT_SYSTEME, même format PLAN/VISUEL attendu en sortie — seul
+    l'appel réseau change (PLAN Phase 7 : fournisseur de script configurable)."""
+    if not config.OPENAI_API_KEY:
+        raise FournisseurError(
+            "OpenAI (script)", "génération du script", "OPENAI_API_KEY manquante", categorie="cle_invalide"
+        )
+
+    infos_langue = config.LANGUES[langue]
+    payload = {
+        "model": MODELE_OPENAI,
+        "max_completion_tokens": config.max_tokens_script(duree, langue),
+        "messages": [
+            {
+                "role": "system",
+                "content": PROMPT_SYSTEME.format(
+                    duree=duree,
+                    budget_mots=config.budget_mots(duree, langue),
+                    nb_plans=config.nb_plans_cible(duree, langue),
+                    mots_min_par_plan=config.MOTS_MIN_PAR_PLAN,
+                    mots_max_par_plan=config.MOTS_MAX_PAR_PLAN,
+                    mots_par_seconde=config.mots_par_seconde(langue),
+                    langue_nom=infos_langue["nom"],
+                    consigne_registre=infos_langue["consigne_registre"],
+                ),
+            },
+            {"role": "user", "content": f"Sujet : {sujet}\n{consigne_supplementaire}"},
+        ],
+    }
+    headers = {"Authorization": f"Bearer {config.OPENAI_API_KEY}"}
+
+    def appel():
+        reponse = requests.post(API_URL_OPENAI, json=payload, headers=headers, timeout=60)
+        reponse.raise_for_status()
+        return reponse
+
+    reponse = erreurs.appeler_avec_tentatives(appel, "OpenAI (script)", "génération du script")
+    donnees = reponse.json()
+    choix = donnees["choices"][0]
+    texte = choix["message"]["content"]
+    # "length" (tronqué par max_completion_tokens) ou "content_filter" (contenu filtré en
+    # cours de génération) sont traités comme une troncature, au même titre que
+    # stop_reason="max_tokens" côté Anthropic — jamais affichés à valider tels quels.
+    finish_reason = choix["finish_reason"]
+    stop_reason = "max_tokens" if finish_reason in ("length", "content_filter") else finish_reason
+
+    if not texte:
+        raise FournisseurError(
+            "OpenAI (script)", "génération du script", f"réponse vide (finish_reason={finish_reason})"
+        )
+    if accumulateur is not None:
+        usage = donnees.get("usage", {})
+        accumulateur.append(("openai", usage.get("prompt_tokens", 0), usage.get("completion_tokens", 0)))
+    return texte, stop_reason
+
+
+_FOURNISSEURS_SCRIPT = {"anthropic": _appeler_anthropic, "openai": _appeler_openai_script}
+
+
+def erreur_fournisseur_configure() -> str | None:
+    """None si SCRIPT_PROVIDER est reconnu, sinon un message clair en français nommant le
+    réglage et ses valeurs possibles (PLAN Phase 7) — vérifié avant tout appel."""
+    if config.SCRIPT_PROVIDER not in FOURNISSEURS_CONNUS:
+        return (
+            f"SCRIPT_PROVIDER « {config.SCRIPT_PROVIDER} » inconnu "
+            f"(valeurs possibles : {', '.join(FOURNISSEURS_CONNUS)})"
+        )
+    return None
+
+
+def cle_manquante_pour_fournisseur() -> str | None:
+    """Nom de la variable de clé manquante pour le fournisseur de script configuré, ou
+    None si tout est en ordre — jamais la valeur de la clé (PLAN Phase 7)."""
+    if config.SCRIPT_PROVIDER == "anthropic":
+        return None if config.ANTHROPIC_API_KEY else "ANTHROPIC_API_KEY"
+    if config.SCRIPT_PROVIDER == "openai":
+        return None if config.OPENAI_API_KEY else "OPENAI_API_KEY"
+    return None  # fournisseur inconnu : signalé par erreur_fournisseur_configure()
+
+
+_NOM_AFFICHE_FOURNISSEUR = {"anthropic": "Anthropic (script)", "openai": "OpenAI (script)"}
+
+
+def _nom_fournisseur_courant() -> str:
+    """Étiquette affichée dans les messages d'erreur du fournisseur de script
+    actuellement configuré (PLAN Phase 7) — toujours à jour, jamais codée en dur sur
+    "Anthropic" comme avant que le fournisseur ne soit configurable."""
+    return _NOM_AFFICHE_FOURNISSEUR.get(config.SCRIPT_PROVIDER, config.SCRIPT_PROVIDER)
+
+
+def _appeler_fournisseur(
+    sujet: str,
+    duree: float,
+    consigne_supplementaire: str = "",
+    langue: str = config.LANGUE_PAR_DEFAUT,
+    accumulateur: list[tuple[str, int, int]] | None = None,
+) -> tuple[str, str]:
+    fonction = _FOURNISSEURS_SCRIPT.get(config.SCRIPT_PROVIDER)
+    if fonction is None:
+        raise FournisseurError("Configuration", "choix du fournisseur de script", erreur_fournisseur_configure())
+    return fonction(sujet, duree, consigne_supplementaire, langue, accumulateur=accumulateur)
 
 
 def _parser_plans(texte_brut: str) -> list[Plan]:
@@ -164,10 +280,10 @@ def generer_script(
 ) -> list[Plan]:
     if not sujet or not sujet.strip():
         raise ValueError("Le sujet ne peut pas être vide.")
-    texte_brut, stop_reason = _appeler_anthropic(sujet, duree, langue=langue, accumulateur=accumulateur)
+    texte_brut, stop_reason = _appeler_fournisseur(sujet, duree, langue=langue, accumulateur=accumulateur)
     plans = _parser_plans(texte_brut)
     if not plans:
-        raise FournisseurError("Anthropic (script)", "génération du script", "réponse vide ou sans plan reconnaissable")
+        raise FournisseurError(_nom_fournisseur_courant(), "génération du script", "réponse vide ou sans plan reconnaissable")
     if _est_tronque(plans, stop_reason):
         raise ScriptTronqueError(plans)
     return plans
@@ -182,10 +298,10 @@ def reecrire_script(
 ) -> list[Plan]:
     ancien = "\n".join(f"PLAN {p.numero}: {p.texte}" for p in plans_precedents)
     consigne = f"Le script précédent ne convenait pas, réécris-le entièrement :\n{ancien}"
-    texte_brut, stop_reason = _appeler_anthropic(sujet, duree, consigne, langue=langue, accumulateur=accumulateur)
+    texte_brut, stop_reason = _appeler_fournisseur(sujet, duree, consigne, langue=langue, accumulateur=accumulateur)
     plans = _parser_plans(texte_brut)
     if not plans:
-        raise FournisseurError("Anthropic (script)", "réécriture du script", "réponse vide ou sans plan reconnaissable")
+        raise FournisseurError(_nom_fournisseur_courant(), "réécriture du script", "réponse vide ou sans plan reconnaissable")
     if _est_tronque(plans, stop_reason):
         raise ScriptTronqueError(plans)
     return plans
@@ -271,13 +387,13 @@ def corriger_script_pour_duree(
             f"{config.MOTS_MAX_PAR_PLAN} mots chacun :\n{ancien}"
         )
 
-    texte_brut, stop_reason = _appeler_anthropic(
+    texte_brut, stop_reason = _appeler_fournisseur(
         sujet, duree_visee, consigne, langue=langue, accumulateur=accumulateur
     )
     plans = _parser_plans(texte_brut)
     if not plans:
         raise FournisseurError(
-            "Anthropic (script)", "correction du script pour la durée", "réponse vide ou sans plan reconnaissable"
+            _nom_fournisseur_courant(), "correction du script pour la durée", "réponse vide ou sans plan reconnaissable"
         )
     if _est_tronque(plans, stop_reason):
         raise ScriptTronqueError(plans)
@@ -317,13 +433,13 @@ def corriger_script_mots(
             f"{config.MOTS_MAX_PAR_PLAN} mots chacun :\n{ancien}"
         )
 
-    texte_brut, stop_reason = _appeler_anthropic(
+    texte_brut, stop_reason = _appeler_fournisseur(
         sujet, duree_visee, consigne, langue=langue, accumulateur=accumulateur
     )
     plans = _parser_plans(texte_brut)
     if not plans:
         raise FournisseurError(
-            "Anthropic (script)", "ajustement du nombre de mots", "réponse vide ou sans plan reconnaissable"
+            _nom_fournisseur_courant(), "ajustement du nombre de mots", "réponse vide ou sans plan reconnaissable"
         )
     if _est_tronque(plans, stop_reason):
         raise ScriptTronqueError(plans)

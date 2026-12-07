@@ -15,8 +15,9 @@ def rediger_cle(texte: str) -> str:
     """Retire toute valeur de clé API connue d'un texte d'erreur (PLAN Phase 6) — y
     compris quand elle apparaît dans l'URL d'une requête (ex. Google TTS, clé passée en
     paramètre de requête plutôt qu'en en-tête) : aucune clé ne doit jamais apparaître
-    dans un message affiché ou journalisé."""
-    for cle in (config.ANTHROPIC_API_KEY, config.GOOGLE_TTS_API_KEY, config.FAL_KEY):
+    dans un message affiché ou journalisé. OPENAI_API_KEY (PLAN Phase 7) suit la même
+    règle : toute nouvelle clé de fournisseur doit être ajoutée ici."""
+    for cle in (config.ANTHROPIC_API_KEY, config.GOOGLE_TTS_API_KEY, config.FAL_KEY, config.OPENAI_API_KEY):
         if cle:
             texte = texte.replace(cle, "***")
     return texte
