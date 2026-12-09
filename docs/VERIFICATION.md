@@ -70,7 +70,13 @@
 | P7-C3 | Fournisseur de script changé en configuration → script du nouveau fournisseur, parcours inchangé | `tests/test_p7_fournisseurs.py::test_generer_script_utilise_openai_quand_configure` + `test_generer_script_reste_sur_anthropic_sans_configuration` |
 | P7-C4 | Fournisseur de voix changé en configuration → voix du nouveau fournisseur, parcours inchangé | `tests/test_p7_fournisseurs.py::test_generer_voix_utilise_openai_quand_configure` + `test_generer_voix_reste_sur_google_sans_configuration` |
 
-Couverture : 45/45 parcours (Phase 1 + Phase 2 + Phase 3 + Phase 4 + Phase 5 + Phase 6 + Phase 7).
+| P8-C1 | Chaque ligne VISUEL décrit un seul objet concret et simple lié au sujet, jamais un pictogramme abstrait | `tests/test_script.py::test_prompt_systeme_visuel_decrit_un_seul_objet_concret` + `test_prompt_systeme_visuel_donne_des_exemples_varies_de_domaines_differents` |
+| P8-C2 | Le gabarit d'image (fal.ai et OpenAI) reste cohérent avec la consigne VISUEL, sans formes/pictogrammes abstraits | `tests/test_images.py::test_gabarit_decrit_un_objet_concret_et_simple` + `test_gabarit_garde_le_style_illustration_plate_pas_une_photo` |
+| P8-C3 | Aucun objet porteur de texte cité même en exemple (écran, panneau, calculatrice, document, livre) | `tests/test_script.py::test_prompt_systeme_ne_contient_aucun_objet_porteur_de_texte` + `tests/test_images.py::test_gabarit_interdit_explicitement_texte_etiquette_marque_logo` |
+| P8-C4 | Dossiers inachevés de plus de 7 jours (configurable) non comptés dans le message, choix du plus récent inchangé | `tests/test_workdir.py::test_candidats_recents_*` (4 cas) + `tests/test_p8_visuels_et_ux.py::test_dossier_ancien_nest_plus_compte_dans_le_message_mais_reste_repris_si_seul` + `test_deux_dossiers_recents_annoncent_toujours_le_nombre` |
+| P8-C5 | « tout accepter » demande une confirmation explicite (« oui ») avant d'être activé | `tests/test_p8_visuels_et_ux.py::test_tout_accepter_affiche_un_message_et_demande_oui` + `test_tout_accepter_refuse_revient_a_la_validation_image_par_image` + `test_tout_accepter_refuse_ne_regenere_pas_limage_a_tort` + `test_tout_accepter_confirme_valide_les_images_suivantes_sans_redemander` |
+
+Couverture : 50/50 parcours (Phase 1 + Phase 2 + Phase 3 + Phase 4 + Phase 5 + Phase 6 + Phase 7 + Phase 8).
 
 ### Invariants de sécurité des images (Phase 1, vérifiés avec la Phase 2)
 
@@ -115,6 +121,14 @@ Couverture : 45/45 parcours (Phase 1 + Phase 2 + Phase 3 + Phase 4 + Phase 5 + P
 | `cout.json` n'est jamais écrasé : chaque appel s'ajoute, le total cumule à travers plusieurs lancements du même dossier (survit à la reprise, Phase 5) | `tests/test_p6_cout_erreurs.py::test_enregistrer_saccumule_sans_ecraser_les_entrees_precedentes` + `test_cout_json_dun_lancement_precedent_nest_jamais_ecrase_par_une_reprise` + confirmé en réel |
 | Le coût affiché est toujours libellé comme une estimation, jamais présenté comme une facture réelle | `tests/test_p6_cout_erreurs.py::test_cout_final_affiche_et_libelle_comme_une_estimation` |
 | Annonce informative (non bloquante) avant les images ; confirmation bloquante seulement au-delà d'un multiple configurable du budget | `tests/test_p6_cout_erreurs.py::test_annonce_informative_avant_images_toujours_affichee` + `test_avertissement_simple_sous_le_seuil_de_blocage_ne_bloque_pas` + `test_confirmation_bloquante_au_dela_de_2x_le_budget_refus_narrete_les_images` + `test_confirmation_bloquante_au_dela_de_2x_le_budget_acceptee_continue` + `test_seuil_de_blocage_suit_le_multiplicateur_configure` + confirmé en réel |
+
+### Invariants de visuels et UX (Phase 8)
+
+| Invariant | Test |
+|---|---|
+| Le gabarit d'image reste une illustration plate à fond uni (identité visuelle de la Fabrique), jamais une photographie | `tests/test_images.py::test_gabarit_garde_le_style_illustration_plate_pas_une_photo` |
+| La fenêtre de reprise ne change jamais le choix du dossier le plus récent, même quand elle allège le message affiché | `tests/test_p8_visuels_et_ux.py::test_dossier_ancien_nest_plus_compte_dans_le_message_mais_reste_repris_si_seul` |
+| Une confirmation refusée pour « tout accepter » ne compte ni comme une acceptation ni comme un essai de régénération consommé à tort | `tests/test_p8_visuels_et_ux.py::test_tout_accepter_refuse_ne_regenere_pas_limage_a_tort` |
 
 ### Invariants de fournisseur configurable (Phase 7)
 
@@ -219,6 +233,10 @@ Ce test réel n'a pas été rejoué par cette vérification (aucun appel API pay
 ### Phase 7 (fournisseur configurable, OpenAI) — pas d'essai réel disponible
 
 Aucune clé OpenAI n'est disponible chez l'utilisateur à ce jour : la branche `feat/phase-7` n'a donc été vérifiée que par la suite mockée (`tests/test_p7_fournisseurs.py`, 46 tests), jamais par un vrai appel au fournisseur OpenAI. Les critères P7-C1 à P7-C4 et les invariants de sécurité/coût associés restent à confirmer en conditions réelles dès qu'une clé sera disponible — à rejouer avant toute clôture de phase qui en ferait dépendre une décision de production.
+
+### Phase 8 (visuels concrets, UX) — pas d'essai réel disponible
+
+Vérifiée uniquement par la suite mockée (`tests/test_script.py`, `tests/test_images.py`, `tests/test_workdir.py`, `tests/test_p8_visuels_et_ux.py`) ; aucun appel payant effectué. Les critères P8-C1 à C3 (contenu du prompt) sont vérifiables sans appel réel et le sont. En revanche, l'hypothèse motivant le changement de style (un objet concret serait plus facile à rendre fidèlement par Flux schnell qu'un pictogramme abstrait, et réduirait l'« objets inventés hors sujet » noté en Phase 2/4) **n'est pas vérifiable sans un vrai appel au fournisseur d'images** — à confirmer par un essai réel dès que possible, et à noter dans `docs/PLAN.md` (Observations non planifiées) que l'hypothèse est confirmée, infirmée, ou à préciser.
 
 ## Parcours
 
