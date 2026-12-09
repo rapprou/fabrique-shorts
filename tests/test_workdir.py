@@ -1,10 +1,13 @@
 import time
+from datetime import datetime, timedelta
+from pathlib import Path
 
 import pytest
 
 from fabrique import workdir
 from fabrique.workdir import (
     DossierVerrouilleError,
+    candidats_recents,
     charger_reglages,
     create_workdir,
     est_verrouille,
@@ -131,3 +134,33 @@ def test_verrouiller_retire_le_verrou_meme_si_une_erreur_survient(tmp_path):
         with verrouiller(tmp_path):
             raise ValueError("boom")
     assert not (tmp_path / ".lock").exists()
+
+
+# --- candidats_recents (PLAN Phase 8, P8-C4) --------------------------------------
+
+
+def _dossier_horodate(racine: Path, age_jours: float, slug: str = "les-abeilles-du-jardin") -> Path:
+    horodatage = datetime.now() - timedelta(days=age_jours)
+    return racine / f"{horodatage.strftime('%Y%m%d-%H%M%S')}-{slug}"
+
+
+def test_candidats_recents_garde_les_dossiers_dans_la_fenetre(tmp_path):
+    recent = _dossier_horodate(tmp_path, age_jours=1)
+    assert candidats_recents([recent], fenetre_jours=7) == [recent]
+
+
+def test_candidats_recents_exclut_les_dossiers_plus_vieux_que_la_fenetre(tmp_path):
+    vieux = _dossier_horodate(tmp_path, age_jours=10)
+    assert candidats_recents([vieux], fenetre_jours=7) == []
+
+
+def test_candidats_recents_filtre_un_melange_sans_changer_lordre(tmp_path):
+    recent = _dossier_horodate(tmp_path, age_jours=1)
+    vieux = _dossier_horodate(tmp_path, age_jours=30)
+    assert candidats_recents([recent, vieux], fenetre_jours=7) == [recent]
+
+
+def test_candidats_recents_fenetre_configurable(tmp_path):
+    age_8_jours = _dossier_horodate(tmp_path, age_jours=8)
+    assert candidats_recents([age_8_jours], fenetre_jours=7) == []
+    assert candidats_recents([age_8_jours], fenetre_jours=30) == [age_8_jours]

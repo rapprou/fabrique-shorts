@@ -26,10 +26,41 @@ def test_prompt_systeme_ne_contient_aucun_objet_porteur_de_texte():
     # Défaut réel constaté : la consigne VISUEL invitait le modèle de script à décrire
     # "un écran ou un document", des objets dont l'essence même porte du texte — produisant
     # ensuite des images avec du texte déformé ("Fasture") ou des logos (icône Chrome).
+    # Liste étendue (PLAN Phase 8, P8-C3) : la consigne décrit désormais un objet concret
+    # plutôt qu'un pictogramme abstrait — "panneau", "calculatrice" et "livre" sont des
+    # objets concrets eux aussi porteurs de texte/chiffres, à exclure même en exemple.
     prompt_minuscule = PROMPT_SYSTEME.lower()
-    objets_a_exclure = ("écran", "document", "facture", "tableau", "graphique", "logo")
+    objets_a_exclure = (
+        "écran",
+        "document",
+        "facture",
+        "tableau",
+        "graphique",
+        "logo",
+        "panneau",
+        "calculatrice",
+        "livre",
+    )
     for mot in objets_a_exclure:
         assert mot not in prompt_minuscule, f"'{mot}' ne devrait pas apparaître dans le prompt système (objet porteur de texte)"
+
+
+def test_prompt_systeme_visuel_donne_des_exemples_varies_de_domaines_differents():
+    # PLAN Phase 8 (P8-C1) : exemples volontairement variés et sans rapport entre eux,
+    # pour que le modèle ne recopie pas le même objet concret sur tous les plans.
+    prompt_minuscule = PROMPT_SYSTEME.lower()
+    exemples_attendus = ("poêle", "valise", "vélo", "parapluie", "café", "guitare", "chaussures", "arrosoir")
+    presents = [mot for mot in exemples_attendus if mot in prompt_minuscule]
+    assert len(presents) >= 5, f"pas assez d'exemples variés dans la consigne VISUEL : {presents}"
+
+
+def test_prompt_systeme_visuel_decrit_un_seul_objet_concret():
+    # PLAN Phase 8 (P8-C1) : remplace l'ancienne consigne de pictogrammes/formes
+    # abstraites par un seul objet concret et simple.
+    prompt_minuscule = PROMPT_SYSTEME.lower()
+    assert "objet concret" in prompt_minuscule
+    assert "pictogramme" not in prompt_minuscule
+    assert "forme géométrique" not in prompt_minuscule
 
 TEXTE_EXEMPLE = """PLAN 1: Les abeilles parlent un langage secret.
 PLAN 2: Elles dansent pour indiquer où trouver des fleurs.

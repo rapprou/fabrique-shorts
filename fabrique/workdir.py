@@ -93,6 +93,20 @@ def trouver_dossiers_pour_sujet(sujet: str, racine: Path | None = None) -> list[
     return sorted(candidats, reverse=True)
 
 
+def _age_jours(dossier: Path, maintenant: datetime) -> float:
+    horodatage = datetime.strptime(_MOTIF_HORODATAGE.match(dossier.name).group()[:-1], "%Y%m%d-%H%M%S")
+    return (maintenant - horodatage).total_seconds() / 86400
+
+
+def candidats_recents(candidats: list[Path], fenetre_jours: float) -> list[Path]:
+    """Sous-ensemble de `candidats` dont l'horodatage date de moins de `fenetre_jours`
+    (PLAN Phase 8, P8-C4) — utilisé uniquement pour alléger le message annonçant combien
+    de dossiers inachevés correspondent à un sujet ; ne change jamais le choix du dossier
+    repris (toujours le plus récent, quel que soit son âge)."""
+    maintenant = datetime.now()
+    return [dossier for dossier in candidats if _age_jours(dossier, maintenant) <= fenetre_jours]
+
+
 def _pid_actif(pid: int) -> bool:
     try:
         os.kill(pid, 0)
