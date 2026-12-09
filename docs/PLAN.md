@@ -233,30 +233,54 @@ Le fournisseur de script, de voix ou d'images peut être changé par un réglage
 
 ---
 
-## Phase 8 : Sous-titres — position réglable et styles réutilisables
+## Phase 8 : Visuels concrets et ajustements UX
 
-**User stories** : aucune dans `docs/PRD.md` actuel — retenu suite au retour de recette sur la lisibilité des sous-titres (Phase 1).
-
-> Le découpage en segments de 2 lignes et la séparation image/sous-titre (test réel du 2026-12-05, 60 s) sont désormais couverts par la Phase 4. Cette phase ajoute la position réglable et les styles réutilisables, par-dessus la séparation de zones déjà livrée en Phase 4.
+**User stories** : aucune nouvelle dans `docs/PRD.md` — retenu suite au retour de recette (Phase 6/7) et à l'observation « objets inventés hors sujet » (voir Observations non planifiées).
 
 ### Ce qu'on livre
 
-La position verticale du bandeau de sous-titres devient un réglage par vidéo (et non plus seulement une valeur par défaut globale), modifiable au lancement. Le style du sous-titre (police, taille de texte, couleur, apparence du bandeau) est regroupé en styles réutilisables, choisis par l'utilisateur à chaque vidéo plutôt que fixés en dur.
+La consigne donnée au fournisseur de script décrit, pour chaque plan, un seul objet concret et simple lié au sujet — plus un pictogramme abstrait ni une forme géométrique — avec des exemples volontairement variés (cuisine, voyage, sport…) pour éviter que le modèle ne recopie le même objet sur tous les plans, et toujours parmi des objets qui ne portent jamais de texte. Le gabarit d'image reste cohérent avec cette consigne, pour fal.ai comme pour OpenAI (Phase 7). Par ailleurs, le message de reprise reste lisible même avec de nombreux anciens essais dans le dossier de travail, et une confirmation explicite est demandée avant d'activer « tout accepter » pendant la validation des images.
 
 ### Critères d'acceptation
 
-- [ ] **P8-C1** : l'utilisateur lance une production en précisant une position de sous-titres différente de la valeur par défaut, le bandeau apparaît à la position demandée dans la vidéo produite.
-- [ ] **P8-C2** : l'utilisateur lance une production sans préciser de position, le comportement reste celui des phases précédentes (marge basse par défaut).
-- [ ] **P8-C3** : l'utilisateur consulte la liste des styles de sous-titres disponibles, il voit une liste courte et lisible de styles nommés.
-- [ ] **P8-C4** : l'utilisateur choisit un style différent du style par défaut, la vidéo produite porte visiblement la police, la taille, la couleur et l'apparence de bandeau de ce style.
-
-### Invariants
-
-- Aucun sous-titre n'excède 2 lignes (hérité de la Phase 4).
+- [ ] **P8-C1** : chaque ligne VISUEL du script décrit un seul objet concret et simple lié au sujet du plan, jamais un pictogramme abstrait, un bloc, une flèche, une loupe ou un connecteur.
+- [ ] **P8-C2** : le gabarit d'image (fal.ai et OpenAI) ne redemande plus de formes géométriques ni de pictogrammes abstraits, et reste cohérent avec la consigne VISUEL.
+- [ ] **P8-C3** : la consigne VISUEL ne cite, même en exemple, aucun objet qui porte du texte (écran, panneau, calculatrice, document, livre...), conformément à l'invariant de la Phase 1.
+- [ ] **P8-C4** : avec plusieurs dossiers inachevés pour un même sujet, seuls ceux de moins de 7 jours (configurable) sont comptés et annoncés, sans changer le choix du dossier le plus récent.
+- [ ] **P8-C5** : taper « tout accepter » pendant la validation des images affiche un message expliquant la conséquence et demande de taper « oui » pour confirmer ; toute autre réponse revient à la validation image par image.
 
 ## Bloquée par
 
 - Phase 7.
+
+---
+
+## Phase 9 : Sous-titres — option sans sous-titres, position réglable et styles réutilisables
+
+**User stories** : aucune dans `docs/PRD.md` actuel — retenu suite au retour de recette sur la lisibilité des sous-titres (Phase 1).
+
+> Le découpage en segments de 2 lignes et la séparation image/sous-titre (test réel du 2026-12-05, 60 s) sont désormais couverts par la Phase 4. Cette phase ajoute l'option sans sous-titres, la position réglable et les styles réutilisables, par-dessus la séparation de zones déjà livrée en Phase 4.
+
+### Ce qu'on livre
+
+L'utilisateur peut désactiver complètement les sous-titres pour une production (l'image occupe alors tout le cadre). Quand les sous-titres sont actifs, leur position verticale devient un réglage par vidéo (et non plus seulement une valeur par défaut globale), modifiable au lancement. Le style du sous-titre (police, taille de texte, couleur, apparence du bandeau) est regroupé en styles réutilisables, choisis par l'utilisateur à chaque vidéo plutôt que fixés en dur.
+
+### Critères d'acceptation
+
+- [ ] **P9-C1** : l'utilisateur désactive les sous-titres pour une production, la vidéo produite affiche l'image en plein cadre, sans bandeau ni texte incrusté.
+- [ ] **P9-C2** : l'utilisateur ne précise rien, le comportement reste celui des phases précédentes (sous-titres actifs, marge basse par défaut).
+- [ ] **P9-C3** : l'utilisateur lance une production en précisant une position de sous-titres différente de la valeur par défaut, le bandeau apparaît à la position demandée dans la vidéo produite.
+- [ ] **P9-C4** : l'utilisateur consulte la liste des styles de sous-titres disponibles, il voit une liste courte et lisible de styles nommés.
+- [ ] **P9-C5** : l'utilisateur choisit un style différent du style par défaut, la vidéo produite porte visiblement la police, la taille, la couleur et l'apparence de bandeau de ce style.
+
+### Invariants
+
+- Aucun sous-titre n'excède 2 lignes (hérité de la Phase 4).
+- L'image n'est jamais rognée ni déformée, avec ou sans sous-titres (hérité de la Phase 4).
+
+## Bloquée par
+
+- Phase 8.
 
 ---
 
@@ -265,7 +289,7 @@ La position verticale du bandeau de sous-titres devient un réglage par vidéo (
 > Constatées en recette réelle, pas encore rattachées à une phase ni un critère — à qualifier via `/investigue` avant d'être planifiées.
 
 - **Images avec texte/chiffres/logo parasites** (test réel du 2026-12-05, Phase 2, 60 s ; reconfirmé le 2026-12-06, Phase 4, 35 s) — **corrigé et reconfirmé par un nouvel essai réel du 2026-12-06 (branche `feat/images-propres`, 33 s)** : plus aucun texte, chiffre ni logo sur les 4 images produites. Cause racine confirmée : la consigne VISUEL et le gabarit d'image nommaient des objets dont l'essence porte du texte (« écran », « document », « facture »…) ; retirés (voir invariants Phase 1).
-- **Objets inventés hors sujet** (reconfirmé le 2026-12-06 sur le même essai réel, après le correctif ci-dessus) : le modèle remplace parfois un pictogramme demandé par un objet non lié au sujet — ex. VISUEL « pictogramme de coche verte » rendu comme une voiture, VISUEL « loupe » rendu comme un tube/cylindre. Aucun VISUEL ne mentionne ces objets : ce n'est pas un défaut de consigne, c'est une **limite connue de Flux schnell** (modèle distillé pour la vitesse, adhérence au prompt limitée, pas de `negative_prompt` disponible pour les exclure explicitement). **Décision (2026-12-06) : pas d'OCR, pas de correctif de prompt supplémentaire pour ce défaut — la validation humaine (refus + régénération, déjà en place) suffit à l'arrêter avant l'assemblage.** Un modèle plus fidèle (Flux dev, ~8,3× plus cher — voir investigation du 2026-12-06) reste une option à revoir seulement si le budget de 0,20 €/vidéo évolue ; non retenue pour l'instant.
+- **Objets inventés hors sujet** (reconfirmé le 2026-12-06 sur le même essai réel, après le correctif ci-dessus) : le modèle remplace parfois un pictogramme demandé par un objet non lié au sujet — ex. VISUEL « pictogramme de coche verte » rendu comme une voiture, VISUEL « loupe » rendu comme un tube/cylindre. Aucun VISUEL ne mentionne ces objets : ce n'est pas un défaut de consigne, c'est une **limite connue de Flux schnell** (modèle distillé pour la vitesse, adhérence au prompt limitée, pas de `negative_prompt` disponible pour les exclure explicitement). **Décision (2026-12-06) : pas d'OCR, pas de correctif de prompt supplémentaire pour ce défaut — la validation humaine (refus + régénération, déjà en place) suffit à l'arrêter avant l'assemblage.** Un modèle plus fidèle (Flux dev, ~8,3× plus cher — voir investigation du 2026-12-06) reste une option à revoir seulement si le budget de 0,20 €/vidéo évolue ; non retenue pour l'instant. **Phase 8 (P8-C1/C2) change d'approche** : objets concrets plutôt qu'abstraits, sur l'hypothèse qu'un nom commun est plus facile à rendre fidèlement pour Flux schnell qu'un pictogramme — à confirmer par un essai réel, pas garanti par construction.
 - **Signaler la raison d'un refus d'image** (amélioration possible) : aujourd'hui, refuser une image lors de la validation humaine n'enregistre pas pourquoi (objet inventé hors sujet, texte/logo parasite, autre). Consigner cette raison aiderait à quantifier la fréquence du défaut ci-dessus dans la durée.
-- **Message « N dossiers inachevés trouvés » bruyant avec d'anciens essais** (constaté le 2026-12-06, Phase 5, essais réels de reprise) : `trouver_dossiers_pour_sujet` retrouve tous les dossiers inachevés pour un sujet, y compris de vieux essais de développement jamais nettoyés — le message annonçant combien de dossiers correspondent devient bruyant/peu lisible une fois `output/` chargé d'historique. Amélioration possible à prévoir plus tard : ignorer les dossiers inachevés au-delà d'une certaine ancienneté, ou ne compter que ceux du jour, sans changer le choix du plus récent (déjà correct).
-- **« tout accepter » tapé par erreur à la place de « accepter »** (constaté le 2026-12-07, Phase 6, test réel) : pendant la validation d'une image, taper « tout accepter » au lieu de « accepter » valide d'un coup l'image courante et toutes les suivantes sans possibilité de revenir en arrière — un risque de faute de frappe qui saute la validation humaine sur des images jamais vues. Amélioration possible à prévoir plus tard : redemander une confirmation explicite avant d'activer « tout accepter » (ex. retaper « tout accepter » une seconde fois, ou un message intermédiaire « sûr ? »), sans toucher à la validation image par image existante.
+- **Message « N dossiers inachevés trouvés » bruyant avec d'anciens essais** (constaté le 2026-12-06, Phase 5, essais réels de reprise) : `trouver_dossiers_pour_sujet` retrouve tous les dossiers inachevés pour un sujet, y compris de vieux essais de développement jamais nettoyés — le message annonçant combien de dossiers correspondent devient bruyant/peu lisible une fois `output/` chargé d'historique. Amélioration possible à prévoir plus tard : ignorer les dossiers inachevés au-delà d'une certaine ancienneté, ou ne compter que ceux du jour, sans changer le choix du plus récent (déjà correct). **Traité par P8-C4** (fenêtre de 7 jours configurable).
+- **« tout accepter » tapé par erreur à la place de « accepter »** (constaté le 2026-12-07, Phase 6, test réel) : pendant la validation d'une image, taper « tout accepter » au lieu de « accepter » valide d'un coup l'image courante et toutes les suivantes sans possibilité de revenir en arrière — un risque de faute de frappe qui saute la validation humaine sur des images jamais vues. Amélioration possible à prévoir plus tard : redemander une confirmation explicite avant d'activer « tout accepter » (ex. retaper « tout accepter » une seconde fois, ou un message intermédiaire « sûr ? »), sans toucher à la validation image par image existante. **Traité par P8-C5** (message explicite + confirmation par « oui »).
