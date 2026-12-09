@@ -150,8 +150,11 @@ def test_prompt_utilise_le_gabarit_positif_et_le_sujet_visuel(requests_post, tmp
 
 
 def test_gabarit_ne_contient_aucun_mot_d_interdiction_ni_de_negation():
-    # Formulation uniquement positive : on ne nomme jamais ce qui est indésirable, même
-    # pour l'exclure ("sans personnage" reste une négation qui nomme "personnage").
+    # Formulation uniquement positive pour les sujets sensibles : on ne nomme jamais ce
+    # qui est indésirable, même pour l'exclure ("sans personnage" reste une négation qui
+    # nomme "personnage"). Exception délibérée (PLAN Phase 8, P8-C2, demandée
+    # explicitement) : "texte" est interdit explicitement dans le gabarit, voir
+    # test_gabarit_interdit_explicitement_texte_etiquette_marque_logo ci-dessous.
     gabarit_minuscule = GABARIT_PROMPT_IMAGE.lower()
     mots_a_exclure = (
         "interdit",
@@ -161,7 +164,6 @@ def test_gabarit_ne_contient_aucun_mot_d_interdiction_ni_de_negation():
         "mineur",
         "nu ",
         "personnage",
-        "texte",
         "mot ",
         "visage",
         "avatar",
@@ -171,21 +173,45 @@ def test_gabarit_ne_contient_aucun_mot_d_interdiction_ni_de_negation():
         assert mot not in gabarit_minuscule, f"'{mot}' ne devrait pas apparaître dans le gabarit"
 
 
+def test_gabarit_interdit_explicitement_texte_etiquette_marque_logo():
+    # PLAN Phase 8 (P8-C2) : contrairement au reste du gabarit (formulation positive),
+    # texte/étiquette/marque/logo sont ici interdits explicitement, demandé ainsi par
+    # l'utilisateur plutôt qu'évités en silence.
+    gabarit_minuscule = GABARIT_PROMPT_IMAGE.lower()
+    for mot in ("texte", "étiquette", "marque", "logo"):
+        assert mot in gabarit_minuscule, f"'{mot}' devrait être interdit explicitement dans le gabarit"
+
+
 def test_gabarit_ne_contient_aucun_objet_porteur_de_texte():
     # Défaut réel constaté : "écran"/"document" invitaient le modèle à dessiner des
     # objets dont l'essence même porte du texte (facture, document, écran d'interface),
     # produisant du texte déformé ou des logos ("Fasture", icône façon Chrome).
+    # "logo" n'est plus dans cette liste (PLAN Phase 8) : il est désormais interdit
+    # explicitement par le gabarit, voir test_gabarit_interdit_explicitement_texte_etiquette_marque_logo.
     gabarit_minuscule = GABARIT_PROMPT_IMAGE.lower()
-    objets_a_exclure = ("écran", "document", "facture", "tableau", "graphique", "logo")
+    objets_a_exclure = ("écran", "document", "facture", "tableau", "graphique")
     for mot in objets_a_exclure:
         assert mot not in gabarit_minuscule, f"'{mot}' ne devrait pas apparaître dans le gabarit (objet porteur de texte)"
 
 
-def test_gabarit_decrit_des_formes_et_pictogrammes_abstraits():
+def test_gabarit_decrit_un_objet_concret_et_simple():
+    # PLAN Phase 8 (P8-C2) : remplace l'ancien style d'infographie abstraite (formes
+    # géométriques, pictogrammes, blocs de couleur) par un objet concret et simple,
+    # cohérent avec la nouvelle consigne VISUEL du script (fabrique/script.py).
     gabarit_minuscule = GABARIT_PROMPT_IMAGE.lower()
-    assert "forme" in gabarit_minuscule
-    assert "pictogramme" in gabarit_minuscule
-    assert "bloc" in gabarit_minuscule and "couleur" in gabarit_minuscule
+    assert "objet" in gabarit_minuscule
+    assert "pictogramme" not in gabarit_minuscule
+    assert "forme géométrique" not in gabarit_minuscule
+    assert "bloc" not in gabarit_minuscule
+
+
+def test_gabarit_garde_le_style_illustration_plate_pas_une_photo():
+    # Identité visuelle de la Fabrique (corrigé après une dérive vers un style photo
+    # packshot, non demandé) : illustration plate, pas une photographie.
+    gabarit_minuscule = GABARIT_PROMPT_IMAGE.lower()
+    assert "illustration" in gabarit_minuscule
+    assert "plate" in gabarit_minuscule
+    assert "photo" not in gabarit_minuscule
 
 
 @patch("fabrique.images.config.FAL_KEY", "fausse-cle")
@@ -302,18 +328,20 @@ def test_image_acceptee_a_la_deuxieme_regeneration(input_mock, run_mock, which_m
 
 @patch("fabrique.images.shutil.which", return_value="/usr/bin/open")
 @patch("fabrique.images.subprocess.run")
-@patch("builtins.input", side_effect=["tout accepter"])
+@patch("builtins.input", side_effect=["tout accepter", "oui"])
 def test_tout_accepter_valide_limage_courante_et_les_suivantes_sans_redemander(input_mock, run_mock, which_mock, tmp_path):
+    # PLAN Phase 8 (P8-C5) : "tout accepter" demande désormais une confirmation ("oui")
+    # avant d'être activé.
     chemins = _chemins_images(tmp_path, n=3)
     resultat = valider_et_regenerer_images(_plans(3), chemins)
 
     assert resultat is True
-    assert input_mock.call_count == 1  # un seul "tout accepter" pour les 3 images
+    assert input_mock.call_count == 2  # "tout accepter" + confirmation, pour les 3 images
 
 
 @patch("fabrique.images.shutil.which", return_value="/usr/bin/open")
 @patch("fabrique.images.subprocess.run")
-@patch("builtins.input", side_effect=["refuser", "tout accepter"])
+@patch("builtins.input", side_effect=["refuser", "tout accepter", "oui"])
 def test_tout_accepter_apres_une_regeneration_fonctionne(input_mock, run_mock, which_mock, tmp_path):
     chemins = _chemins_images(tmp_path, n=2)
     with patch("fabrique.images.generer_image") as generer_mock:
@@ -321,7 +349,7 @@ def test_tout_accepter_apres_une_regeneration_fonctionne(input_mock, run_mock, w
 
     assert resultat is True
     generer_mock.assert_called_once()  # régénération du plan 1 refusé, puis "tout accepter"
-    assert input_mock.call_count == 2
+    assert input_mock.call_count == 3
 
 
 @patch("fabrique.images.shutil.which", return_value="/usr/bin/open")

@@ -19,10 +19,11 @@ FOURNISSEURS_CONNUS = ("anthropic", "openai")
 PROMPT_SYSTEME = """Tu écris des scripts pour des vidéos verticales courtes (shorts).
 Découpe toujours ta réponse en plans numérotés. Pour chaque plan, donne exactement deux lignes :
 PLAN <n>: le texte à dire à voix haute, une phrase ou un groupe de phrases courtes.
-VISUEL <n>: une description visuelle courte (une phrase), composée uniquement de formes
-géométriques simples, de barres et blocs de couleur unis, de flèches et de pictogrammes
-abstraits (coche, horloge, enveloppe, connecteur, loupe...), dans un style d'infographie
-épurée.
+VISUEL <n>: une description visuelle courte (une phrase) d'un seul objet concret et simple,
+clairement lié au sujet de ce plan. Varie l'objet choisi d'un plan à l'autre, par exemple une
+poêle vide sur une plaque, une valise ouverte sur un lit, une paire de chaussures de sport
+côte à côte, un vélo appuyé contre un mur, un arrosoir posé près de plantes, une tasse de
+café fumante, un parapluie fermé, une guitare posée contre un mur.
 
 Structure précise à respecter : exactement {nb_plans} plans, chacun avec un texte PLAN
 d'entre {mots_min_par_plan} et {mots_max_par_plan} mots. Cela donne un total d'environ
@@ -32,8 +33,8 @@ mots par plan sont à respecter aussi précisément que possible, pas seulement 
 
 Rédige le texte des lignes PLAN uniquement en {langue_nom}, {consigne_registre}. Rédige en
 revanche les lignes VISUEL exclusivement en français, quelle que soit la langue choisie pour
-les lignes PLAN : elles décrivent toujours des formes et pictogrammes abstraits, et ne
-servent qu'à guider la génération d'image, jamais montrées au spectateur.
+les lignes PLAN : elles décrivent toujours un seul objet concret, et ne servent qu'à guider
+la génération d'image, jamais montrées au spectateur.
 
 N'écris rien d'autre que les lignes PLAN et VISUEL."""
 

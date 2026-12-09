@@ -17,19 +17,21 @@ MODELE_OPENAI = "gpt-image-2"
 # mise en page (Phase 4) redimensionne en contain-fit, sans jamais rogner ni déformer.
 TAILLE_OPENAI = "1024x1536"
 
-# Gabarit imposé par le code, formulation uniquement positive (ne jamais nommer ce qui
-# est indésirable — un gabarit négatif attire paradoxalement le modèle vers ce qu'il évoque,
-# et le fait même d'évoquer "texte" ou "visage" augmente le risque d'en obtenir).
-# Le thème du plan vient du champ "visuel" du script, déjà composé de formes et pictogrammes
-# abstraits — jamais le texte parlé (narration), jamais un mot ou un visage à faire figurer.
-# N'évoque plus "écran"/"document" (défaut réel constaté : ces objets, dont l'essence même
-# porte du texte, produisaient du texte déformé ou des logos) — uniquement des primitives
-# géométriques sans référent concret porteur de texte.
+# Gabarit imposé par le code. Illustration plate, fond uni, style simple — l'identité
+# visuelle de la Fabrique, jamais une photographie. Le thème du plan vient du champ
+# "visuel" du script, désormais un seul objet concret et simple (PLAN Phase 8) — jamais le
+# texte parlé (narration), jamais un mot ou un visage à faire figurer. Remplace l'ancien
+# style d'infographie abstraite (formes géométriques, pictogrammes) sur l'hypothèse qu'un
+# objet concret est plus facile à rendre fidèlement pour un modèle distillé comme Flux
+# schnell (voir docs/PLAN.md, Observations non planifiées — à confirmer par un essai réel).
+# Texte, étiquette, marque et logo sont ici interdits explicitement, par exception
+# délibérée à la formulation uniquement positive des autres consignes du projet — demandé
+# explicitement pour ce gabarit plutôt qu'évité en silence. Même gabarit pour fal.ai et
+# OpenAI (Phase 7).
 GABARIT_PROMPT_IMAGE = (
-    "Illustration professionnelle de type infographie d'entreprise. "
-    "Composition de formes géométriques simples, de barres et blocs de couleur unis, de "
-    "flèches et de pictogrammes abstraits. "
-    "Style sobre, moderne et épuré. Sujet : {sujet}"
+    "Illustration plate, fond uni, style simple et épuré, représentant un seul objet "
+    "concret et reconnaissable. Aucun texte, aucune étiquette, aucune marque, aucun logo. "
+    "Sujet : {sujet}"
 )
 MAX_REGENERATIONS_IMAGE = 2
 
@@ -247,12 +249,22 @@ def _montrer_et_demander(numero: int, chemin: Path, ouverture_disponible: bool) 
     return reponse.strip().lower()
 
 
+def _confirmer_tout_accepter() -> str:
+    reponse = input(
+        'Cela validera toutes les images sans les revoir. Taper "oui" pour confirmer, '
+        "autre chose pour revenir à la validation image par image : "
+    )
+    return reponse.strip().lower()
+
+
 def valider_et_regenerer_images(plans: list[Plan], chemins_images: dict[int, Path]) -> bool:
     """Montre chaque image et exige une réponse "accepter" explicite (toute autre réponse,
-    y compris vide, vaut refus) — "tout accepter" valide l'image courante et toutes les
-    suivantes sans redemander (PLAN Phase 5). Une image refusée est régénérée — même
-    filtre de sécurité, même validation — au plus MAX_REGENERATIONS_IMAGE fois pour ce
-    plan avant d'abandonner toute la production."""
+    y compris vide, vaut refus) — "tout accepter" demande une confirmation explicite
+    ("oui") avant de valider l'image courante et toutes les suivantes sans redemander
+    (PLAN Phase 5, confirmation ajoutée en Phase 8 P8-C5) ; toute autre réponse à cette
+    confirmation revient à la validation image par image, sans compter ni acceptation ni
+    refus. Une image refusée est régénérée — même filtre de sécurité, même validation —
+    au plus MAX_REGENERATIONS_IMAGE fois pour ce plan avant d'abandonner la production."""
     plans_par_numero = {plan.numero: plan for plan in plans}
     ouverture_disponible = shutil.which("open") is not None
     tout_accepter = False
@@ -265,8 +277,12 @@ def valider_et_regenerer_images(plans: list[Plan], chemins_images: dict[int, Pat
             else:
                 reponse = _montrer_et_demander(numero, chemins_images[numero], ouverture_disponible)
                 if reponse == "tout accepter":
+                    if _confirmer_tout_accepter() != "oui":
+                        continue  # retour à la validation image par image, rien décidé
                     tout_accepter = True
-                accepte = reponse in ("accepter", "tout accepter")
+                    accepte = True
+                else:
+                    accepte = reponse == "accepter"
             if accepte:
                 break
             if essais >= MAX_REGENERATIONS_IMAGE:
