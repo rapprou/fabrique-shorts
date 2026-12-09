@@ -284,6 +284,9 @@ def _decider_dossier(sujet: str, duree_visee: float, langue: str, voix: str, nou
     reglages = workdir.charger_reglages(plus_recent)
     champs_modifies, regenerer_script, regenerer_voix = _comparer_reglages(reglages, duree_visee, langue, voix)
     identiques = not champs_modifies
+    # Seuls les dossiers récents sont comptés dans le message (PLAN Phase 8, P8-C4) — le
+    # choix du dossier repris reste toujours le plus récent, quel que soit son âge.
+    nb_candidats_recents = len(workdir.candidats_recents(candidats, config.FENETRE_DOSSIERS_INACHEVES_JOURS))
 
     if (plus_recent / workdir.VIDEO_FILENAME).exists():
         if identiques:
@@ -294,7 +297,7 @@ def _decider_dossier(sujet: str, duree_visee: float, langue: str, voix: str, nou
         # annonce + confirmation s'appliquent ici aussi (main() les déclenche quand
         # action="nouveau" ET champs_modifies est non vide).
         return DecisionDossier(
-            action="nouveau", dossier=plus_recent, champs_modifies=champs_modifies, nb_candidats=len(candidats)
+            action="nouveau", dossier=plus_recent, champs_modifies=champs_modifies, nb_candidats=nb_candidats_recents
         )
 
     return DecisionDossier(
@@ -303,7 +306,7 @@ def _decider_dossier(sujet: str, duree_visee: float, langue: str, voix: str, nou
         regenerer_script=regenerer_script,
         regenerer_voix=regenerer_voix,
         champs_modifies=champs_modifies,
-        nb_candidats=len(candidats),
+        nb_candidats=nb_candidats_recents,
     )
 
 

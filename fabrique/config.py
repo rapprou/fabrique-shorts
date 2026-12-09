@@ -186,3 +186,9 @@ PRIX_IMAGE_OPENAI_ENTREE_USD_PAR_TOKEN = float(
 PRIX_IMAGE_OPENAI_SORTIE_USD_PAR_TOKEN = float(
     os.environ.get("PRIX_IMAGE_OPENAI_SORTIE_USD_PAR_TOKEN", str(30 / 1_000_000))
 )
+
+# --- Message de reprise moins bruyant (PLAN Phase 8, P8-C4) ----------------------------
+# Les dossiers inachevés de plus de cette fenêtre ne sont plus comptés ni annoncés dans le
+# message "N dossiers inachevés trouvés" — le choix du dossier repris (toujours le plus
+# récent) ne change jamais, quel que soit son âge.
+FENETRE_DOSSIERS_INACHEVES_JOURS = float(os.environ.get("FENETRE_DOSSIERS_INACHEVES_JOURS", "7"))
