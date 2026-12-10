@@ -4,7 +4,10 @@ musique de fond (--musique, --sans-musique, licences, rappel)."""
 from contextlib import ExitStack
 from unittest.mock import MagicMock, patch
 
+import pytest
+
 from fabrique.cli import main, parse_args
+from fabrique.music import PisteIntrouvableError
 from fabrique.script import Plan
 
 PLANS_EXEMPLE = [Plan(numero=1, texte="Un plan " + " ".join(["mot"] * 88) + ".", visuel="Une tasse.")]
@@ -61,3 +64,59 @@ def test_sans_mouvement_propage_a_assembler_video(tmp_path, monkeypatch):
     assert code == 0
     _, kwargs = assembler_mock.call_args
     assert kwargs["mouvement_actif"] is False
+
+
+# --- Choix explicite de la musique (PLAN Phase 10, --musique/--sans-musique) ---------
+
+
+def _lancer_avec_musique_mock(tmp_path, monkeypatch, argv, musique_mock):
+    assembler_mock, patches = _patches_bout_en_bout()
+    patches[7] = patch("fabrique.cli.choisir_musique", musique_mock)
+    return _lancer_main_mocke(tmp_path, monkeypatch, argv, assembler_mock, patches)
+
+
+def test_parse_args_musique_absente_par_defaut():
+    args = parse_args(["--sujet", "les abeilles du jardin"])
+    assert args.musique is None
+    assert args.sans_musique is False
+
+
+def test_parse_args_musique_et_sans_musique_mutuellement_exclusifs():
+    with pytest.raises(SystemExit):
+        parse_args(["--sujet", "les abeilles du jardin", "--musique", "ambiance", "--sans-musique"])
+
+
+def test_sans_musique_najamais_appelle_choisir_musique(tmp_path, monkeypatch):
+    musique_mock = MagicMock(side_effect=AssertionError("ne doit pas être appelé avec --sans-musique"))
+    code, assembler_mock = _lancer_avec_musique_mock(
+        tmp_path, monkeypatch, ["--sujet", "les abeilles du jardin", "--sans-musique"], musique_mock
+    )
+    assert code == 0
+    musique_mock.assert_not_called()
+    args, _ = assembler_mock.call_args
+    assert args[3] is None  # chemin_musique, 4e argument positionnel d'assembler_video
+
+
+def test_musique_nom_propage_a_choisir_musique(tmp_path, monkeypatch):
+    musique_mock = MagicMock(return_value="chemin/vers/ambiance.mp3")
+    code, assembler_mock = _lancer_avec_musique_mock(
+        tmp_path, monkeypatch, ["--sujet", "les abeilles du jardin", "--musique", "ambiance"], musique_mock
+    )
+    assert code == 0
+    for appel in musique_mock.call_args_list:
+        assert appel.kwargs.get("nom") == "ambiance"
+    args, _ = assembler_mock.call_args
+    assert args[3] == "chemin/vers/ambiance.mp3"
+
+
+def test_musique_introuvable_arrete_avant_tout_appel_payant(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr("fabrique.workdir.OUTPUT_ROOT", tmp_path)
+    with (
+        patch("fabrique.cli.choisir_musique", side_effect=PisteIntrouvableError("piste « x » introuvable.")),
+        patch("fabrique.cli.generer_script") as script_mock,
+    ):
+        code = main(["--sujet", "les abeilles du jardin", "--musique", "x"])
+
+    assert code == 1
+    script_mock.assert_not_called()
+    assert "introuvable" in capsys.readouterr().err
