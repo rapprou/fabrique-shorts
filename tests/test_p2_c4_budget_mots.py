@@ -37,7 +37,7 @@ def test_duree_estimee_hors_tolerance_est_ajustee_a_partir_du_script_precedent(
         patch("fabrique.cli.generer_images_pour_plans", return_value={1: tmp_path / "i1.png"}),
         patch("fabrique.cli.valider_et_regenerer_images", return_value=True),
         patch("fabrique.cli.choisir_musique", return_value=None),
-        patch("fabrique.cli.assembler_video", side_effect=lambda *a: a[-1].write_bytes(b"x") or a[-1]),
+        patch("fabrique.cli.assembler_video", side_effect=lambda *a, **k: a[-1].write_bytes(b"x") or a[-1]),
     ):
         from fabrique.cli import main
 
@@ -97,7 +97,7 @@ def test_duree_dans_la_tolerance_des_le_premier_essai_nest_pas_ajustee(duree, tm
         patch("fabrique.cli.generer_images_pour_plans", return_value={1: tmp_path / "i1.png"}),
         patch("fabrique.cli.valider_et_regenerer_images", return_value=True),
         patch("fabrique.cli.choisir_musique", return_value=None),
-        patch("fabrique.cli.assembler_video", side_effect=lambda *a: a[-1].write_bytes(b"x") or a[-1]),
+        patch("fabrique.cli.assembler_video", side_effect=lambda *a, **k: a[-1].write_bytes(b"x") or a[-1]),
     ):
         from fabrique.cli import main
 
@@ -126,7 +126,7 @@ def test_garde_le_script_le_plus_proche_de_la_cible_pas_le_dernier(tmp_path, cap
         patch("fabrique.cli.generer_images_pour_plans", return_value={1: tmp_path / "i1.png"}),
         patch("fabrique.cli.valider_et_regenerer_images", return_value=True),
         patch("fabrique.cli.choisir_musique", return_value=None),
-        patch("fabrique.cli.assembler_video", side_effect=lambda *a: a[-1].write_bytes(b"x") or a[-1]),
+        patch("fabrique.cli.assembler_video", side_effect=lambda *a, **k: a[-1].write_bytes(b"x") or a[-1]),
     ):
         from fabrique.cli import main
 
@@ -180,7 +180,7 @@ def test_script_tronque_est_regenere_et_jamais_affiche(tmp_path, capsys, monkeyp
         patch("fabrique.cli.generer_images_pour_plans", return_value={1: tmp_path / "i1.png"}),
         patch("fabrique.cli.valider_et_regenerer_images", return_value=True),
         patch("fabrique.cli.choisir_musique", return_value=None),
-        patch("fabrique.cli.assembler_video", side_effect=lambda *a: a[-1].write_bytes(b"x") or a[-1]),
+        patch("fabrique.cli.assembler_video", side_effect=lambda *a, **k: a[-1].write_bytes(b"x") or a[-1]),
     ):
         from fabrique.cli import main
 

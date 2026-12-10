@@ -33,7 +33,7 @@ def test_p1_c1_script_affiche_avant_toute_generation_voix_ou_image(tmp_path, cap
         patch("fabrique.cli.generer_images_pour_plans", side_effect=fausses_images),
         patch("fabrique.cli.valider_et_regenerer_images", return_value=True),
         patch("fabrique.cli.choisir_musique", return_value=None),
-        patch("fabrique.cli.assembler_video", side_effect=lambda *a: a[-1].write_bytes(b"x") or a[-1]),
+        patch("fabrique.cli.assembler_video", side_effect=lambda *a, **k: a[-1].write_bytes(b"x") or a[-1]),
     ):
         from fabrique.cli import main
 
@@ -63,7 +63,7 @@ def test_p1_c2_reecrire_ne_genere_ni_voix_ni_image_avant_validation_finale(tmp_p
         patch("fabrique.cli.generer_images_pour_plans", return_value={1: tmp_path / "i1.png"}) as images_mock,
         patch("fabrique.cli.valider_et_regenerer_images", return_value=True),
         patch("fabrique.cli.choisir_musique", return_value=None),
-        patch("fabrique.cli.assembler_video", side_effect=lambda *a: a[-1].write_bytes(b"x") or a[-1]),
+        patch("fabrique.cli.assembler_video", side_effect=lambda *a, **k: a[-1].write_bytes(b"x") or a[-1]),
     ):
         from fabrique.cli import main
 

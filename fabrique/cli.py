@@ -4,7 +4,7 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from fabrique import config, couts, images, script, voice, workdir
+from fabrique import config, couts, images, script, video, voice, workdir
 from fabrique.images import generer_images_pour_plans, images_manquantes, valider_et_regenerer_images
 from fabrique.logs import FournisseurError, log_erreur, log_etape
 from fabrique.music import choisir_musique
@@ -58,9 +58,32 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         action="store_true",
         help="Force un nouveau dossier même si une production inachevée correspond au sujet.",
     )
+    parser.add_argument(
+        "--sans-sous-titres",
+        action="store_true",
+        help="Désactive les sous-titres : l'image occupe tout le cadre (PLAN Phase 9).",
+    )
+    parser.add_argument(
+        "--position-sous-titre",
+        choices=video.POSITIONS_SOUS_TITRE,
+        default=video.POSITION_PAR_DEFAUT,
+        help=f"Position du bandeau de sous-titres (défaut : {video.POSITION_PAR_DEFAUT}).",
+    )
+    parser.add_argument(
+        "--style-sous-titre",
+        choices=tuple(video.STYLES_SOUS_TITRE),
+        default=video.STYLE_PAR_DEFAUT,
+        help=f"Style du bandeau de sous-titres (défaut : {video.STYLE_PAR_DEFAUT} ; "
+        "voir --lister-styles-sous-titre).",
+    )
+    parser.add_argument(
+        "--lister-styles-sous-titre",
+        action="store_true",
+        help="Affiche les styles de sous-titres disponibles et quitte.",
+    )
     args = parser.parse_args(argv)
-    if not args.lister_voix and not args.sujet:
-        parser.error("--sujet est requis (sauf avec --lister-voix).")
+    if not args.lister_voix and not args.lister_styles_sous_titre and not args.sujet:
+        parser.error("--sujet est requis (sauf avec --lister-voix ou --lister-styles-sous-titre).")
     if args.voix is None:
         args.voix = voix_par_defaut(args.langue)
     return args
@@ -319,6 +342,9 @@ def _poursuivre_production(
     voix: str,
     forcer_voix: bool,
     forcer_images: bool,
+    sous_titres_actifs: bool = True,
+    position_sous_titre: str = video.POSITION_PAR_DEFAUT,
+    style_sous_titre: str = video.STYLE_PAR_DEFAUT,
 ) -> int:
     log_etape("Génération de la voix off...")
     chemins_voix = generer_voix_pour_plans(plans, dossier, voix, forcer=forcer_voix)
@@ -416,11 +442,27 @@ def _poursuivre_production(
 
     log_etape("Assemblage de la vidéo...")
     chemin_sortie = dossier / workdir.VIDEO_FILENAME
-    assembler_video(plans, chemins_images, chemins_voix, chemin_musique, chemin_sortie)
+    assembler_video(
+        plans,
+        chemins_images,
+        chemins_voix,
+        chemin_musique,
+        chemin_sortie,
+        sous_titres_actifs=sous_titres_actifs,
+        position_sous_titre=position_sous_titre,
+        style=style_sous_titre,
+    )
 
     cout_final = couts.cout_total_eur(dossier)
     print(f"\nVidéo produite : {chemin_sortie}")
     print(f"Coût estimé de cette production : {cout_final:.3f} € (estimation, tarifs vérifiés dans docs/fournisseurs.md).")
+    if config.IMAGE_PROVIDER == "openai":
+        # PLAN Phase 9 (P9-C8) : rappel ciblé, seulement quand les images peuvent être
+        # réalistes (OpenAI) — pas pour fal.ai (illustration plate, jamais réaliste).
+        print(
+            "Pense à cocher « contenu généré par IA » dans YouTube Studio avant de "
+            "publier (images réalistes, fournisseur OpenAI)."
+        )
     if cout_final > config.BUDGET_EUR_PAR_VIDEO:
         print(f"Avertissement : ce coût estimé dépasse le budget de {config.BUDGET_EUR_PAR_VIDEO:.2f} €/vidéo.")
     return 0
@@ -437,6 +479,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.lister_voix:
         for voix in lister_voix(args.langue):
             print(f"{voix.nom} ({voix.genre})")
+        return 0
+
+    if args.lister_styles_sous_titre:
+        for nom, style in video.STYLES_SOUS_TITRE.items():
+            print(f"{nom} (taille {style.taille_police}px, bandeau {style.couleur_bandeau})")
         return 0
 
     cles_manquantes = _cles_manquantes()
@@ -534,6 +581,9 @@ def main(argv: list[str] | None = None) -> int:
                     args.voix,
                     forcer_voix=decision.regenerer_voix,
                     forcer_images=decision.regenerer_script,
+                    sous_titres_actifs=not args.sans_sous_titres,
+                    position_sous_titre=args.position_sous_titre,
+                    style_sous_titre=args.style_sous_titre,
                 )
 
         # decision.action == "nouveau" : soit rien ne correspond à ce sujet, soit
@@ -568,7 +618,17 @@ def main(argv: list[str] | None = None) -> int:
             sauvegarder_script(plans, dossier)
             workdir.sauvegarder_reglages(dossier, sujet, duree_visee, args.langue, args.voix)
             return _poursuivre_production(
-                sujet, plans, dossier, duree_visee, args.langue, args.voix, forcer_voix=False, forcer_images=False
+                sujet,
+                plans,
+                dossier,
+                duree_visee,
+                args.langue,
+                args.voix,
+                forcer_voix=False,
+                forcer_images=False,
+                sous_titres_actifs=not args.sans_sous_titres,
+                position_sous_titre=args.position_sous_titre,
+                style_sous_titre=args.style_sous_titre,
             )
 
     except FournisseurError as exc:
