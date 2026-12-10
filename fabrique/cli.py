@@ -497,6 +497,11 @@ def _poursuivre_production(
             "Pense à cocher « contenu généré par IA » dans YouTube Studio avant de "
             "publier (images réalistes, fournisseur OpenAI)."
         )
+    if chemin_musique is not None:
+        # PLAN Phase 10 : rappel à chaque vidéo utilisant une musique de fond, même si
+        # sa licence est déjà référencée dans assets/music/LICENCES.md (ce rappel porte
+        # sur la vérification avant publication, pas sur la présence de la ligne).
+        print("Pense à vérifier la licence de la musique utilisée avant publication.")
     if cout_final > config.BUDGET_EUR_PAR_VIDEO:
         print(f"Avertissement : ce coût estimé dépasse le budget de {config.BUDGET_EUR_PAR_VIDEO:.2f} €/vidéo.")
     return 0

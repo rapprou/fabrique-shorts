@@ -148,3 +148,29 @@ def test_sans_musique_evite_la_verification_des_licences(tmp_path, monkeypatch):
     )
     assert code == 0
     musique_mock.assert_not_called()
+
+
+# --- Rappel de vérification de licence (PLAN Phase 10) ------------------------------
+
+
+def test_rappel_licence_affiche_si_musique_utilisee(tmp_path, monkeypatch, capsys):
+    musique_mock = MagicMock(return_value="chemin/vers/ambiance.mp3")
+    assembler_mock, patches = _patches_bout_en_bout()
+    patches[7] = patch("fabrique.cli.choisir_musique", musique_mock)
+    code, _ = _lancer_main_mocke(
+        tmp_path, monkeypatch, ["--sujet", "les abeilles du jardin"], assembler_mock, patches
+    )
+    assert code == 0
+    assert "vérifier la licence" in capsys.readouterr().out
+
+
+def test_rappel_licence_absent_sans_musique(tmp_path, monkeypatch, capsys):
+    code, _ = _lancer_main_mocke(tmp_path, monkeypatch, ["--sujet", "les abeilles du jardin"])
+    assert code == 0
+    assert "vérifier la licence" not in capsys.readouterr().out
+
+
+def test_rappel_licence_absent_avec_sans_musique(tmp_path, monkeypatch, capsys):
+    code, _ = _lancer_main_mocke(tmp_path, monkeypatch, ["--sujet", "les abeilles du jardin", "--sans-musique"])
+    assert code == 0
+    assert "vérifier la licence" not in capsys.readouterr().out
