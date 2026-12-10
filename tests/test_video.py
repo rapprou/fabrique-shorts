@@ -1,5 +1,6 @@
 import wave
 from pathlib import Path
+from unittest.mock import MagicMock, patch
 
 from moviepy import VideoFileClip
 from PIL import Image
@@ -60,3 +61,23 @@ def test_assembler_video_avec_musique_garde_une_piste_audio(tmp_path):
 
     with VideoFileClip(str(chemin_sortie)) as video:
         assert video.audio is not None
+
+
+def test_assembler_video_place_le_fichier_audio_temporaire_dans_le_dossier_de_sortie(tmp_path):
+    # PLAN Phase 9 : le fichier audio temporaire de moviepy (TEMP_MPY_*) doit être écrit
+    # dans le dossier de travail de la production (output/...), pas à la racine du
+    # projet (défaut moviepy : le répertoire courant) — constaté en réel
+    # (videoTEMP_MPY_wvf_snd.mp4 resté à la racine après une production).
+    plans = [Plan(numero=1, texte="Un plan")]
+    chemins_images = {1: _creer_image(tmp_path / "image_1.png")}
+    chemins_voix = {1: _creer_voix_silencieuse(tmp_path / "voix_1.wav", 1.0)}
+    dossier_sortie = tmp_path / "20261210-000000-sujet"
+    dossier_sortie.mkdir()
+    chemin_sortie = dossier_sortie / "video.mp4"
+
+    video_factice = MagicMock()
+    with patch("fabrique.video.concatenate_videoclips", return_value=video_factice):
+        assembler_video(plans, chemins_images, chemins_voix, None, chemin_sortie)
+
+    _, kwargs = video_factice.write_videofile.call_args
+    assert kwargs["temp_audiofile_path"] == str(dossier_sortie)
