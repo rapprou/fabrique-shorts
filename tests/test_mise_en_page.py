@@ -404,3 +404,70 @@ def test_plan_en_clip_style_contraste_change_la_hauteur_de_la_zone_sous_titre(tm
 
     clip = _plan_en_clip(chemin_image, chemin_voix, TEXTE_COURT, style="contraste")
     assert clip.h == config.VIDEO_HEIGHT  # les zones couvrent toujours tout le cadre
+
+
+# --- Mouvement Ken Burns confiné à la zone image (PLAN Phase 10) -----------
+
+
+def test_plan_en_clip_sans_zoom_par_defaut_reste_statique(tmp_path):
+    # Non-régression : sans préciser `zoom`, le plan reste statique, identique à avant
+    # cette phase.
+    chemin_image = _creer_image_couleur(tmp_path / "image.png", (50, 50, 50))
+    chemin_voix = _creer_voix_silencieuse(tmp_path / "voix.wav", 2.0)
+
+    clip = _plan_en_clip(chemin_image, chemin_voix, TEXTE_COURT)
+    assert (clip.get_frame(0.05) == clip.get_frame(1.95)).all()
+
+
+def test_plan_en_clip_zoom_ne_change_jamais_la_zone_sous_titre(tmp_path):
+    # PLAN Phase 10 : le mouvement doit être rogné à la zone image (via le cadre de son
+    # propre CompositeVideoClip, voir _appliquer_mouvement), jamais au cadre complet —
+    # la zone sous-titre doit rester strictement identique avec et sans zoom, à tout
+    # instant, y compris quand le zoom est le plus marqué (fin du plan).
+    chemin_image = _creer_image_couleur(tmp_path / "image.png", (200, 30, 30))
+    chemin_voix = _creer_voix_silencieuse(tmp_path / "voix.wav", 2.0)
+    hauteur_image, _ = _zones_video()
+
+    clip_sans_zoom = _plan_en_clip(chemin_image, chemin_voix, TEXTE_COURT)
+    clip_zoom_avant = _plan_en_clip(chemin_image, chemin_voix, TEXTE_COURT, zoom="avant")
+    clip_zoom_arriere = _plan_en_clip(chemin_image, chemin_voix, TEXTE_COURT, zoom="arriere")
+
+    for t in (0.0, 1.0, 1.95):
+        zone_sans_zoom = clip_sans_zoom.get_frame(t)[hauteur_image:]
+        for clip_zoom in (clip_zoom_avant, clip_zoom_arriere):
+            zone_avec_zoom = clip_zoom.get_frame(t)[hauteur_image:]
+            assert (zone_sans_zoom == zone_avec_zoom).all()
+
+
+def test_plan_en_clip_zoom_reste_dans_les_dimensions_du_cadre(tmp_path):
+    chemin_image = _creer_image_couleur(tmp_path / "image.png", (200, 30, 30))
+    chemin_voix = _creer_voix_silencieuse(tmp_path / "voix.wav", 2.0)
+
+    for zoom in ("avant", "arriere"):
+        clip = _plan_en_clip(chemin_image, chemin_voix, TEXTE_COURT, zoom=zoom)
+        assert clip.h == config.VIDEO_HEIGHT
+        assert clip.w == config.VIDEO_WIDTH
+        frame = clip.get_frame(1.0)
+        assert frame.shape[:2] == (config.VIDEO_HEIGHT, config.VIDEO_WIDTH)
+
+
+def test_plan_en_clip_zoom_fonctionne_aussi_sans_sous_titres(tmp_path):
+    chemin_image = _creer_image_couleur(tmp_path / "image.png", (200, 30, 30))
+    chemin_voix = _creer_voix_silencieuse(tmp_path / "voix.wav", 2.0)
+
+    clip = _plan_en_clip(chemin_image, chemin_voix, TEXTE_COURT, sous_titres_actifs=False, zoom="avant")
+    assert clip.h == config.VIDEO_HEIGHT
+    assert clip.w == config.VIDEO_WIDTH
+
+
+def test_plan_en_clip_zoom_fonctionne_avec_position_haut_et_les_deux_styles(tmp_path):
+    chemin_image = _creer_image_couleur(tmp_path / "image.png", (200, 30, 30))
+    chemin_voix = _creer_voix_silencieuse(tmp_path / "voix.wav", 2.0)
+
+    for position in ("bas", "haut"):
+        for style in ("defaut", "contraste"):
+            clip = _plan_en_clip(
+                chemin_image, chemin_voix, TEXTE_COURT, position_sous_titre=position, style=style, zoom="arriere"
+            )
+            assert clip.h == config.VIDEO_HEIGHT
+            assert clip.w == config.VIDEO_WIDTH

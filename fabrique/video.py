@@ -12,6 +12,7 @@ from moviepy import (
     TextClip,
     afx,
     concatenate_videoclips,
+    vfx,
 )
 from PIL import Image, ImageDraw, ImageFont
 
@@ -49,6 +50,10 @@ TAILLE_ECHANTILLON_COULEUR = (50, 50)
 # mise en page en 3 zones qu'exigerait une position médiane.
 POSITIONS_SOUS_TITRE = ("bas", "haut")
 POSITION_PAR_DEFAUT = "bas"
+
+# Amplitude du zoom lent (PLAN Phase 10, décision de cadrage du 2026-12-10) : 8 % sur
+# toute la durée du plan, zoom seul (pas de panoramique).
+FACTEUR_ZOOM_KEN_BURNS = 1.08
 
 
 @dataclass(frozen=True)
@@ -234,6 +239,37 @@ def _zone_image(chemin_image: Path, largeur: int, hauteur: int, duree: float):
     return CompositeVideoClip([fond, image], size=(largeur, hauteur)).with_duration(duree)
 
 
+def _direction_zoom(index: int) -> str:
+    """Alternance zoom avant / zoom arrière d'un plan à l'autre (PLAN Phase 10,
+    décision de cadrage du 2026-12-10) — index pair -> avant, impair -> arrière."""
+    return "avant" if index % 2 == 0 else "arriere"
+
+
+def _appliquer_mouvement(clip, largeur: int, hauteur: int, duree: float, zoom: str | None):
+    """Applique un zoom lent (Ken Burns) à `clip` (déjà exactement de taille
+    (largeur, hauteur)), sans jamais déborder de ce cadre : le résultat est ré-enveloppé
+    dans un CompositeVideoClip de la MÊME taille, qui rogne automatiquement tout
+    débordement dû à l'agrandissement (PLAN Phase 10) — le mouvement reste donc confiné à
+    la zone image, jamais au cadre complet de la vidéo. zoom=None retourne `clip`
+    inchangé (comportement par défaut, non-régression)."""
+    if zoom is None:
+        return clip
+
+    if zoom == "avant":
+        facteur = lambda t: 1 + (FACTEUR_ZOOM_KEN_BURNS - 1) * min(t / duree, 1)
+    elif zoom == "arriere":
+        facteur = lambda t: FACTEUR_ZOOM_KEN_BURNS - (FACTEUR_ZOOM_KEN_BURNS - 1) * min(t / duree, 1)
+    else:
+        raise ValueError(f"direction de zoom inconnue : {zoom!r} (attendu : 'avant' ou 'arriere')")
+
+    # Centrage explicite par une position numérique fonction de t, plutôt que la chaîne
+    # "center" : la taille du clip varie au fil du temps (vfx.Resize), et seule une
+    # position calculée avec le même facteur à chaque instant reste garantie centrée.
+    position = lambda t: ((largeur - largeur * facteur(t)) / 2, (hauteur - hauteur * facteur(t)) / 2)
+    clip_zoome = clip.with_effects([vfx.Resize(facteur)]).with_position(position)
+    return CompositeVideoClip([clip_zoome], size=(largeur, hauteur)).with_duration(duree)
+
+
 def _zone_sous_titre(texte: str, largeur: int, hauteur: int, duree: float, style: StyleSousTitre):
     """Sous-titre découpé en segments successifs d'au plus 2 lignes, synchronisés avec la
     voix (durée proportionnelle au nombre de mots de chaque segment), sur un fond de
@@ -289,12 +325,15 @@ def _plan_en_clip(
     sous_titres_actifs: bool = True,
     position_sous_titre: str = POSITION_PAR_DEFAUT,
     style: str = STYLE_PAR_DEFAUT,
+    zoom: str | None = None,
 ):
     """sous_titres_actifs=False (PLAN Phase 9, P9-C1) : l'image occupe tout le cadre,
     sans bandeau ni texte incrusté. position_sous_titre (P9-C3) : "bas" (défaut,
     comportement inchangé, P9-C2) ou "haut" — les deux zones couvrent toujours
     exactement le cadre entier, sans jamais se chevaucher (invariant Phase 4). style
-    (P9-C4/C5) : nom d'une entrée de STYLES_SOUS_TITRE."""
+    (P9-C4/C5) : nom d'une entrée de STYLES_SOUS_TITRE. zoom (PLAN Phase 10) : "avant",
+    "arriere" ou None (défaut, statique — non-régression) ; voir _appliquer_mouvement,
+    toujours confiné à la zone image, jamais à la zone sous-titre."""
     try:
         audio = AudioFileClip(str(chemin_voix))
     except Exception as exc:
@@ -303,14 +342,18 @@ def _plan_en_clip(
     duree = audio.duration
 
     if not sous_titres_actifs:
-        zone_image = _zone_image(chemin_image, config.VIDEO_WIDTH, config.VIDEO_HEIGHT, duree).with_position((0, 0))
-        plan = CompositeVideoClip([zone_image], size=(config.VIDEO_WIDTH, config.VIDEO_HEIGHT)).with_duration(duree)
+        zone_image = _zone_image(chemin_image, config.VIDEO_WIDTH, config.VIDEO_HEIGHT, duree)
+        zone_image = _appliquer_mouvement(zone_image, config.VIDEO_WIDTH, config.VIDEO_HEIGHT, duree, zoom)
+        plan = CompositeVideoClip(
+            [zone_image.with_position((0, 0))], size=(config.VIDEO_WIDTH, config.VIDEO_HEIGHT)
+        ).with_duration(duree)
         return plan.with_audio(audio)
 
     style_obj = STYLES_SOUS_TITRE[style]
     hauteur_zone_image, hauteur_zone_sous_titre = _zones_video(style_obj.taille_police)
 
     zone_image = _zone_image(chemin_image, config.VIDEO_WIDTH, hauteur_zone_image, duree)
+    zone_image = _appliquer_mouvement(zone_image, config.VIDEO_WIDTH, hauteur_zone_image, duree, zoom)
     zone_sous_titre = _zone_sous_titre(texte, config.VIDEO_WIDTH, hauteur_zone_sous_titre, duree, style_obj)
 
     if position_sous_titre == "haut":
@@ -334,6 +377,7 @@ def assembler_video(
     sous_titres_actifs: bool = True,
     position_sous_titre: str = POSITION_PAR_DEFAUT,
     style: str = STYLE_PAR_DEFAUT,
+    mouvement_actif: bool = False,
 ) -> Path:
     clips = [
         _plan_en_clip(
@@ -343,8 +387,9 @@ def assembler_video(
             sous_titres_actifs=sous_titres_actifs,
             position_sous_titre=position_sous_titre,
             style=style,
+            zoom=_direction_zoom(i) if mouvement_actif else None,
         )
-        for plan in plans
+        for i, plan in enumerate(plans)
     ]
     video = concatenate_videoclips(clips, method="compose")
 

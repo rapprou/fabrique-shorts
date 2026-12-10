@@ -2,12 +2,15 @@ import wave
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
-from moviepy import VideoFileClip
+import numpy as np
+import pytest
+from moviepy import ImageClip, VideoFileClip
 from PIL import Image
 
 from fabrique import config
+from fabrique import video as fabrique_video
 from fabrique.script import Plan
-from fabrique.video import assembler_video
+from fabrique.video import _appliquer_mouvement, _direction_zoom, assembler_video
 
 FPS_AUDIO = 22050
 
@@ -15,6 +18,16 @@ FPS_AUDIO = 22050
 def _creer_image(chemin: Path) -> Path:
     Image.new("RGB", (config.IMAGE_WIDTH, config.IMAGE_HEIGHT), color=(100, 150, 200)).save(chemin)
     return chemin
+
+
+def _clip_degrade(largeur: int, hauteur: int, duree: float):
+    """Image en dégradé (rouge croissant en x, vert croissant en y) : presque tous les
+    pixels ont une valeur différente, ce qui rend un changement d'échelle (zoom)
+    facilement détectable sans dépendre d'un pixel précis (PLAN Phase 10)."""
+    degrade = np.zeros((hauteur, largeur, 3), dtype=np.uint8)
+    degrade[:, :, 0] = np.linspace(0, 255, largeur, dtype=np.uint8)[np.newaxis, :]
+    degrade[:, :, 1] = np.linspace(0, 255, hauteur, dtype=np.uint8)[:, np.newaxis]
+    return ImageClip(degrade).with_duration(duree)
 
 
 def _creer_voix_silencieuse(chemin: Path, duree: float) -> Path:
@@ -81,3 +94,87 @@ def test_assembler_video_place_le_fichier_audio_temporaire_dans_le_dossier_de_so
 
     _, kwargs = video_factice.write_videofile.call_args
     assert kwargs["temp_audiofile_path"] == str(dossier_sortie)
+
+
+# --- Mouvement Ken Burns (PLAN Phase 10) -----------------------------------
+
+
+def test_direction_zoom_alterne_avant_arriere():
+    assert _direction_zoom(0) == "avant"
+    assert _direction_zoom(1) == "arriere"
+    assert _direction_zoom(2) == "avant"
+    assert _direction_zoom(3) == "arriere"
+
+
+def test_appliquer_mouvement_sans_zoom_ne_change_rien():
+    clip = _clip_degrade(100, 100, 2.0)
+    resultat = _appliquer_mouvement(clip, 100, 100, 2.0, None)
+    assert (resultat.get_frame(0.0) == clip.get_frame(0.0)).all()
+    assert (resultat.get_frame(1.9) == clip.get_frame(1.9)).all()
+
+
+def test_appliquer_mouvement_garde_la_taille_dorigine():
+    clip = _clip_degrade(100, 100, 2.0)
+    for zoom in ("avant", "arriere"):
+        resultat = _appliquer_mouvement(clip, 100, 100, 2.0, zoom)
+        assert resultat.size == (100, 100)
+
+
+def test_appliquer_mouvement_zoom_avant_commence_sans_zoom():
+    clip = _clip_degrade(200, 200, 2.0)
+    resultat = _appliquer_mouvement(clip, 200, 200, 2.0, "avant")
+    assert (resultat.get_frame(0.0) == clip.get_frame(0.0)).all()
+
+
+def test_appliquer_mouvement_zoom_arriere_termine_sans_zoom():
+    clip = _clip_degrade(200, 200, 2.0)
+    resultat = _appliquer_mouvement(clip, 200, 200, 2.0, "arriere")
+    assert (resultat.get_frame(1.999) == clip.get_frame(1.999)).all()
+
+
+def test_appliquer_mouvement_zoom_avant_evolue_au_fil_du_temps():
+    clip = _clip_degrade(200, 200, 2.0)
+    resultat = _appliquer_mouvement(clip, 200, 200, 2.0, "avant")
+    assert not (resultat.get_frame(0.0) == resultat.get_frame(1.95)).all()
+
+
+def test_appliquer_mouvement_zoom_arriere_evolue_au_fil_du_temps():
+    clip = _clip_degrade(200, 200, 2.0)
+    resultat = _appliquer_mouvement(clip, 200, 200, 2.0, "arriere")
+    assert not (resultat.get_frame(0.0) == resultat.get_frame(1.95)).all()
+
+
+def test_appliquer_mouvement_direction_inconnue_leve_une_erreur():
+    clip = _clip_degrade(100, 100, 2.0)
+    with pytest.raises(ValueError):
+        _appliquer_mouvement(clip, 100, 100, 2.0, "diagonale")
+
+
+def test_assembler_video_mouvement_desactive_par_defaut(tmp_path):
+    # Non-régression (PLAN Phase 10) : sans préciser mouvement_actif, aucun zoom n'est
+    # transmis aux plans — comportement identique à avant cette phase.
+    plans = [Plan(numero=1, texte="Un seul plan")]
+    chemins_images = {1: _creer_image(tmp_path / "image_1.png")}
+    chemins_voix = {1: _creer_voix_silencieuse(tmp_path / "voix_1.wav", 1.0)}
+    chemin_sortie = tmp_path / "video.mp4"
+
+    espion = MagicMock(wraps=fabrique_video._plan_en_clip)
+    with patch.object(fabrique_video, "_plan_en_clip", espion):
+        assembler_video(plans, chemins_images, chemins_voix, None, chemin_sortie)
+
+    zooms = [kwargs.get("zoom") for _, kwargs in espion.call_args_list]
+    assert zooms == [None]
+
+
+def test_assembler_video_mouvement_actif_alterne_le_zoom_par_plan(tmp_path):
+    plans = [Plan(numero=i, texte=f"Plan {i}") for i in (1, 2, 3)]
+    chemins_images = {i: _creer_image(tmp_path / f"image_{i}.png") for i in (1, 2, 3)}
+    chemins_voix = {i: _creer_voix_silencieuse(tmp_path / f"voix_{i}.wav", 1.0) for i in (1, 2, 3)}
+    chemin_sortie = tmp_path / "video.mp4"
+
+    espion = MagicMock(wraps=fabrique_video._plan_en_clip)
+    with patch.object(fabrique_video, "_plan_en_clip", espion):
+        assembler_video(plans, chemins_images, chemins_voix, None, chemin_sortie, mouvement_actif=True)
+
+    zooms = [kwargs.get("zoom") for _, kwargs in espion.call_args_list]
+    assert zooms == ["avant", "arriere", "avant"]
