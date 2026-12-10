@@ -81,6 +81,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         action="store_true",
         help="Affiche les styles de sous-titres disponibles et quitte.",
     )
+    parser.add_argument(
+        "--sans-mouvement",
+        action="store_true",
+        help="Désactive le zoom lent (Ken Burns) sur les images : elles restent fixes (PLAN Phase 10).",
+    )
     args = parser.parse_args(argv)
     if not args.lister_voix and not args.lister_styles_sous_titre and not args.sujet:
         parser.error("--sujet est requis (sauf avec --lister-voix ou --lister-styles-sous-titre).")
@@ -345,6 +350,7 @@ def _poursuivre_production(
     sous_titres_actifs: bool = True,
     position_sous_titre: str = video.POSITION_PAR_DEFAUT,
     style_sous_titre: str = video.STYLE_PAR_DEFAUT,
+    mouvement_actif: bool = True,
 ) -> int:
     log_etape("Génération de la voix off...")
     chemins_voix = generer_voix_pour_plans(plans, dossier, voix, forcer=forcer_voix)
@@ -451,6 +457,7 @@ def _poursuivre_production(
         sous_titres_actifs=sous_titres_actifs,
         position_sous_titre=position_sous_titre,
         style=style_sous_titre,
+        mouvement_actif=mouvement_actif,
     )
 
     cout_final = couts.cout_total_eur(dossier)
@@ -584,6 +591,7 @@ def main(argv: list[str] | None = None) -> int:
                     sous_titres_actifs=not args.sans_sous_titres,
                     position_sous_titre=args.position_sous_titre,
                     style_sous_titre=args.style_sous_titre,
+                    mouvement_actif=not args.sans_mouvement,
                 )
 
         # decision.action == "nouveau" : soit rien ne correspond à ce sujet, soit
@@ -629,6 +637,7 @@ def main(argv: list[str] | None = None) -> int:
                 sous_titres_actifs=not args.sans_sous_titres,
                 position_sous_titre=args.position_sous_titre,
                 style_sous_titre=args.style_sous_titre,
+                mouvement_actif=not args.sans_mouvement,
             )
 
     except FournisseurError as exc:
