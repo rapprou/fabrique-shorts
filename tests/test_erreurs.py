@@ -25,6 +25,7 @@ def test_panne_voix_arrete_proprement_sans_video(tmp_path, capsys, monkeypatch):
         ),
         patch("fabrique.cli.generer_images_pour_plans") as images_mock,
         patch("fabrique.cli.assembler_video") as video_mock,
+        patch("fabrique.cli.verifier_licences_musique"),
     ):
         code = main(["--sujet", "les abeilles du jardin"])
 

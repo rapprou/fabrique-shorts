@@ -23,6 +23,7 @@ def test_p5_c1_reprend_script_et_voix_sans_les_regenerer(tmp_path, monkeypatch):
         patch("fabrique.cli.generer_images_pour_plans", return_value={1: dossier / "image_plan_1.png"}) as images_mock,
         patch("fabrique.cli.valider_et_regenerer_images", return_value=True),
         patch("fabrique.cli.choisir_musique", return_value=None),
+        patch("fabrique.cli.verifier_licences_musique"),
         patch("fabrique.cli.assembler_video", side_effect=lambda *a, **k: a[-1].write_bytes(b"x") or a[-1]),
     ):
         from fabrique.cli import main
@@ -55,6 +56,7 @@ def test_p5_c2_image_supprimee_est_seule_regeneree(tmp_path):
         patch("fabrique.cli.generer_images_pour_plans", return_value={1: dossier / "image_plan_1.png"}) as images_mock,
         patch("fabrique.cli.valider_et_regenerer_images", return_value=True),
         patch("fabrique.cli.choisir_musique", return_value=None),
+        patch("fabrique.cli.verifier_licences_musique"),
         patch("fabrique.cli.assembler_video", side_effect=lambda *a, **k: a[-1].write_bytes(b"x") or a[-1]),
     ):
         from fabrique.cli import main
@@ -76,6 +78,7 @@ def test_p5_c3_production_deja_terminee_arrete_immediatement(tmp_path, capsys, m
         patch("fabrique.cli.generer_script") as script_mock,
         patch("fabrique.cli.generer_voix_pour_plans") as voix_mock,
         patch("fabrique.cli.generer_images_pour_plans") as images_mock,
+        patch("fabrique.cli.verifier_licences_musique"),
     ):
         from fabrique.cli import main
 
@@ -105,6 +108,7 @@ def test_p5_c4_voix_differente_annonce_et_regenere_seulement_la_voix(tmp_path, m
         patch("fabrique.cli.generer_images_pour_plans", return_value={1: dossier / "image_plan_1.png"}) as images_mock,
         patch("fabrique.cli.valider_et_regenerer_images", return_value=True),
         patch("fabrique.cli.choisir_musique", return_value=None),
+        patch("fabrique.cli.verifier_licences_musique"),
         patch("fabrique.cli.assembler_video", side_effect=lambda *a, **k: a[-1].write_bytes(b"x") or a[-1]),
     ):
         from fabrique.cli import main
@@ -130,6 +134,7 @@ def test_p5_c5_confirmation_refusee_narrete_sans_rien_modifier(tmp_path, capsys,
         patch("builtins.input", return_value="n"),
         patch("fabrique.cli.generer_voix_pour_plans") as voix_mock,
         patch("fabrique.cli.generer_images_pour_plans") as images_mock,
+        patch("fabrique.cli.verifier_licences_musique"),
     ):
         from fabrique.cli import main
 
@@ -163,6 +168,7 @@ def test_p5_c4_langue_differente_regenere_script_voix_et_images(tmp_path, monkey
         patch("fabrique.cli.generer_images_pour_plans", return_value={1: dossier / "image_plan_1.png"}) as images_mock,
         patch("fabrique.cli.valider_et_regenerer_images", return_value=True),
         patch("fabrique.cli.choisir_musique", return_value=None),
+        patch("fabrique.cli.verifier_licences_musique"),
         patch("fabrique.cli.assembler_video", side_effect=lambda *a, **k: a[-1].write_bytes(b"x") or a[-1]),
     ):
         from fabrique.cli import main
@@ -191,6 +197,7 @@ def test_nouveau_force_une_nouvelle_production_meme_dossier_inacheve(tmp_path, m
         patch("fabrique.cli.generer_images_pour_plans", return_value={1: tmp_path / "i.png"}),
         patch("fabrique.cli.valider_et_regenerer_images", return_value=True),
         patch("fabrique.cli.choisir_musique", return_value=None),
+        patch("fabrique.cli.verifier_licences_musique"),
         patch("fabrique.cli.assembler_video", side_effect=lambda *a, **k: a[-1].write_bytes(b"x") or a[-1]),
     ):
         from fabrique.cli import main
@@ -219,6 +226,7 @@ def test_nouveau_force_une_nouvelle_production_meme_sujet_termine(tmp_path, monk
         patch("fabrique.cli.generer_images_pour_plans", return_value={1: tmp_path / "i.png"}),
         patch("fabrique.cli.valider_et_regenerer_images", return_value=True),
         patch("fabrique.cli.choisir_musique", return_value=None),
+        patch("fabrique.cli.verifier_licences_musique"),
         patch("fabrique.cli.assembler_video", side_effect=lambda *a, **k: a[-1].write_bytes(b"x") or a[-1]),
     ):
         from fabrique.cli import main
@@ -252,6 +260,7 @@ def test_production_terminee_avec_reglages_differents_annonce_et_demande_confirm
         patch("fabrique.cli.generer_images_pour_plans", return_value={1: tmp_path / "i.png"}),
         patch("fabrique.cli.valider_et_regenerer_images", return_value=True),
         patch("fabrique.cli.choisir_musique", return_value=None),
+        patch("fabrique.cli.verifier_licences_musique"),
         patch("fabrique.cli.assembler_video", side_effect=lambda *a, **k: a[-1].write_bytes(b"x") or a[-1]),
     ):
         from fabrique.cli import main
@@ -281,6 +290,7 @@ def test_production_terminee_avec_reglages_differents_refus_narrete_sans_rien_ap
         patch("builtins.input", return_value="n") as input_mock,
         patch("fabrique.cli.generer_voix_pour_plans") as voix_mock,
         patch("fabrique.cli.generer_images_pour_plans") as images_mock,
+        patch("fabrique.cli.verifier_licences_musique"),
     ):
         from fabrique.cli import main
 
@@ -306,6 +316,7 @@ def test_production_terminee_avec_reglages_differents_reponse_vide_vaut_refus(tm
     with (
         patch("fabrique.cli.generer_script") as script_mock,
         patch("builtins.input", return_value=""),
+        patch("fabrique.cli.verifier_licences_musique"),
     ):
         from fabrique.cli import main
 
@@ -335,6 +346,7 @@ def test_plusieurs_dossiers_inacheves_annonce_lequel_est_repris(tmp_path, capsys
         patch("fabrique.cli.generer_images_pour_plans", return_value={1: dossier_2 / "image_plan_1.png"}),
         patch("fabrique.cli.valider_et_regenerer_images", return_value=True),
         patch("fabrique.cli.choisir_musique", return_value=None),
+        patch("fabrique.cli.verifier_licences_musique"),
         patch("fabrique.cli.assembler_video", side_effect=lambda *a, **k: a[-1].write_bytes(b"x") or a[-1]),
     ):
         from fabrique.cli import main
@@ -359,6 +371,7 @@ def test_dossier_verrouille_refuse_la_reprise(tmp_path, capsys, monkeypatch):
     with (
         patch("fabrique.cli.generer_script") as script_mock,
         patch("fabrique.cli.generer_voix_pour_plans") as voix_mock,
+        patch("fabrique.cli.verifier_licences_musique"),
     ):
         from fabrique.cli import main
 
@@ -385,6 +398,7 @@ def test_dossier_sans_reglages_reste_reprenable_sans_erreur_ni_confirmation(tmp_
         patch("fabrique.cli.generer_images_pour_plans", return_value={1: dossier / "image_plan_1.png"}),
         patch("fabrique.cli.valider_et_regenerer_images", return_value=True),
         patch("fabrique.cli.choisir_musique", return_value=None),
+        patch("fabrique.cli.verifier_licences_musique"),
         patch("fabrique.cli.assembler_video", side_effect=lambda *a, **k: a[-1].write_bytes(b"x") or a[-1]),
     ):
         from fabrique.cli import main

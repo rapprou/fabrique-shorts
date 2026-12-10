@@ -37,6 +37,7 @@ def test_duree_estimee_hors_tolerance_est_ajustee_a_partir_du_script_precedent(
         patch("fabrique.cli.generer_images_pour_plans", return_value={1: tmp_path / "i1.png"}),
         patch("fabrique.cli.valider_et_regenerer_images", return_value=True),
         patch("fabrique.cli.choisir_musique", return_value=None),
+        patch("fabrique.cli.verifier_licences_musique"),
         patch("fabrique.cli.assembler_video", side_effect=lambda *a, **k: a[-1].write_bytes(b"x") or a[-1]),
     ):
         from fabrique.cli import main
@@ -68,6 +69,7 @@ def test_duree_toujours_hors_tolerance_est_affichee_avec_avertissement(duree, tm
         patch("fabrique.cli.generer_script", return_value=plans_toujours_trop_longs) as script_mock,
         patch("fabrique.cli.corriger_script_mots", return_value=plans_toujours_trop_longs) as correction_mock,
         patch("fabrique.cli.demander_validation", return_value="a"),
+        patch("fabrique.cli.verifier_licences_musique"),
     ):
         from fabrique.cli import main
 
@@ -97,6 +99,7 @@ def test_duree_dans_la_tolerance_des_le_premier_essai_nest_pas_ajustee(duree, tm
         patch("fabrique.cli.generer_images_pour_plans", return_value={1: tmp_path / "i1.png"}),
         patch("fabrique.cli.valider_et_regenerer_images", return_value=True),
         patch("fabrique.cli.choisir_musique", return_value=None),
+        patch("fabrique.cli.verifier_licences_musique"),
         patch("fabrique.cli.assembler_video", side_effect=lambda *a, **k: a[-1].write_bytes(b"x") or a[-1]),
     ):
         from fabrique.cli import main
@@ -126,6 +129,7 @@ def test_garde_le_script_le_plus_proche_de_la_cible_pas_le_dernier(tmp_path, cap
         patch("fabrique.cli.generer_images_pour_plans", return_value={1: tmp_path / "i1.png"}),
         patch("fabrique.cli.valider_et_regenerer_images", return_value=True),
         patch("fabrique.cli.choisir_musique", return_value=None),
+        patch("fabrique.cli.verifier_licences_musique"),
         patch("fabrique.cli.assembler_video", side_effect=lambda *a, **k: a[-1].write_bytes(b"x") or a[-1]),
     ):
         from fabrique.cli import main
@@ -152,6 +156,7 @@ def test_quand_la_derniere_tentative_est_pire_la_meilleure_est_quand_meme_retenu
         patch("fabrique.cli.generer_script", return_value=plans_tres_loin),
         patch("fabrique.cli.corriger_script_mots", side_effect=[plans_40s, plans_50s]),
         patch("fabrique.cli.demander_validation", return_value="a"),
+        patch("fabrique.cli.verifier_licences_musique"),
     ):
         from fabrique.cli import main
 
@@ -180,6 +185,7 @@ def test_script_tronque_est_regenere_et_jamais_affiche(tmp_path, capsys, monkeyp
         patch("fabrique.cli.generer_images_pour_plans", return_value={1: tmp_path / "i1.png"}),
         patch("fabrique.cli.valider_et_regenerer_images", return_value=True),
         patch("fabrique.cli.choisir_musique", return_value=None),
+        patch("fabrique.cli.verifier_licences_musique"),
         patch("fabrique.cli.assembler_video", side_effect=lambda *a, **k: a[-1].write_bytes(b"x") or a[-1]),
     ):
         from fabrique.cli import main
@@ -202,6 +208,7 @@ def test_script_toujours_tronque_arrete_proprement_sans_jamais_afficher(tmp_path
             side_effect=ScriptTronqueError([Plan(numero=1, texte="Phrase inache", visuel="")]),
         ) as script_mock,
         patch("fabrique.cli.corriger_script_mots") as correction_mock,
+        patch("fabrique.cli.verifier_licences_musique"),
     ):
         from fabrique.cli import main
 

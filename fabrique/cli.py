@@ -7,7 +7,7 @@ from pathlib import Path
 from fabrique import config, couts, images, script, video, voice, workdir
 from fabrique.images import generer_images_pour_plans, images_manquantes, valider_et_regenerer_images
 from fabrique.logs import FournisseurError, log_erreur, log_etape
-from fabrique.music import PisteIntrouvableError, choisir_musique
+from fabrique.music import PisteIntrouvableError, PisteSansLicenceError, choisir_musique, verifier_licences_musique
 from fabrique.script import (
     ScriptTronqueError,
     afficher_script,
@@ -562,6 +562,11 @@ def main(argv: list[str] | None = None) -> int:
         erreur_musique = _erreur_musique(args.musique)
         if erreur_musique:
             print(f"Erreur — {erreur_musique}", file=sys.stderr)
+            return 1
+        try:
+            verifier_licences_musique()
+        except PisteSansLicenceError as exc:
+            print(f"Erreur — {exc}", file=sys.stderr)
             return 1
 
     try:

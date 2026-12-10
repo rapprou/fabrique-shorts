@@ -7,7 +7,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from fabrique.cli import main, parse_args
-from fabrique.music import PisteIntrouvableError
+from fabrique.music import PisteIntrouvableError, PisteSansLicenceError
 from fabrique.script import Plan
 
 PLANS_EXEMPLE = [Plan(numero=1, texte="Un plan " + " ".join(["mot"] * 88) + ".", visuel="Une tasse.")]
@@ -24,6 +24,7 @@ def _patches_bout_en_bout():
         patch("fabrique.cli.generer_images_pour_plans", return_value={1: "img1"}),
         patch("fabrique.cli.valider_et_regenerer_images", return_value=True),
         patch("fabrique.cli.choisir_musique", return_value=None),
+        patch("fabrique.cli.verifier_licences_musique"),
     ]
 
 
@@ -120,3 +121,30 @@ def test_musique_introuvable_arrete_avant_tout_appel_payant(tmp_path, monkeypatc
     assert code == 1
     script_mock.assert_not_called()
     assert "introuvable" in capsys.readouterr().err
+
+
+# --- LICENCES.md : blocage avant tout appel payant (PLAN Phase 10, option b) ---------
+
+
+def test_piste_sans_licence_arrete_avant_tout_appel_payant(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr("fabrique.workdir.OUTPUT_ROOT", tmp_path)
+    with (
+        patch("fabrique.cli.verifier_licences_musique", side_effect=PisteSansLicenceError("orpheline.mp3 sans licence.")),
+        patch("fabrique.cli.generer_script") as script_mock,
+    ):
+        code = main(["--sujet", "les abeilles du jardin"])
+
+    assert code == 1
+    script_mock.assert_not_called()
+    assert "sans licence" in capsys.readouterr().err
+
+
+def test_sans_musique_evite_la_verification_des_licences(tmp_path, monkeypatch):
+    musique_mock = MagicMock(side_effect=AssertionError("ne doit pas être appelé avec --sans-musique"))
+    assembler_mock, patches = _patches_bout_en_bout()
+    patches[8] = patch("fabrique.cli.verifier_licences_musique", musique_mock)
+    code, _ = _lancer_main_mocke(
+        tmp_path, monkeypatch, ["--sujet", "les abeilles du jardin", "--sans-musique"], assembler_mock, patches
+    )
+    assert code == 0
+    musique_mock.assert_not_called()
