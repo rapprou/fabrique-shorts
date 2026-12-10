@@ -20,10 +20,10 @@ PROMPT_SYSTEME = """Tu écris des scripts pour des vidéos verticales courtes (s
 Découpe toujours ta réponse en plans numérotés. Pour chaque plan, donne exactement deux lignes :
 PLAN <n>: le texte à dire à voix haute, une phrase ou un groupe de phrases courtes.
 VISUEL <n>: une description visuelle courte (une phrase) d'un seul objet concret et simple,
-clairement lié au sujet de ce plan. Varie l'objet choisi d'un plan à l'autre, par exemple une
-poêle vide sur une plaque, une valise ouverte sur un lit, une paire de chaussures de sport
-côte à côte, un vélo appuyé contre un mur, un arrosoir posé près de plantes, une tasse de
-café fumante, un parapluie fermé, une guitare posée contre un mur.
+mentionné ou clairement suggéré par le texte de CE plan précis — jamais recopié d'un autre
+plan. Choisis la catégorie la plus pertinente pour ce plan, pas toujours la même : un
+ustensile, un vêtement, un accessoire, un outil, un aliment, un instrument de musique, une
+plante, ou un moyen de transport, selon ce qui correspond le mieux au texte de ce plan.
 
 Structure précise à respecter : exactement {nb_plans} plans, chacun avec un texte PLAN
 d'entre {mots_min_par_plan} et {mots_max_par_plan} mots. Cela donne un total d'environ
