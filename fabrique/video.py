@@ -22,6 +22,11 @@ from fabrique.script import Plan
 
 POLICE = "/System/Library/Fonts/Supplemental/Arial.ttf"
 VOLUME_MUSIQUE = 0.2
+# Fondus en dur (PLAN Phase 10, décision de cadrage du 2026-12-10) : 1 s à l'entrée,
+# 2 s à la sortie, appliqués après la boucle éventuelle (afx.AudioLoop), donc sur la
+# durée déjà bouclée de la musique.
+DUREE_FONDU_ENTREE_MUSIQUE = 1.0
+DUREE_FONDU_SORTIE_MUSIQUE = 2.0
 STROKE_WIDTH_SOUS_TITRE = 3
 PADDING_BANDEAU_PX = 20
 TAILLE_POLICE_SOUS_TITRE = 56
@@ -395,7 +400,12 @@ def assembler_video(
 
     if chemin_musique is not None:
         musique = AudioFileClip(str(chemin_musique)).with_effects(
-            [afx.AudioLoop(duration=video.duration), afx.MultiplyVolume(VOLUME_MUSIQUE)]
+            [
+                afx.AudioLoop(duration=video.duration),
+                afx.MultiplyVolume(VOLUME_MUSIQUE),
+                afx.AudioFadeIn(DUREE_FONDU_ENTREE_MUSIQUE),
+                afx.AudioFadeOut(DUREE_FONDU_SORTIE_MUSIQUE),
+            ]
         )
         video = video.with_audio(CompositeAudioClip([video.audio, musique]))
 

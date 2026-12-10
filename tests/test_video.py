@@ -1,3 +1,4 @@
+import struct
 import wave
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -37,6 +38,19 @@ def _creer_voix_silencieuse(chemin: Path, duree: float) -> Path:
         fichier_wav.setsampwidth(2)
         fichier_wav.setframerate(FPS_AUDIO)
         fichier_wav.writeframes(b"\x00\x00" * nb_echantillons)
+    return chemin
+
+
+def _creer_musique_amplitude_constante(chemin: Path, duree: float, amplitude: int = 10000) -> Path:
+    """Piste à amplitude constante (PLAN Phase 10) : sert à mesurer l'enveloppe des
+    fondus d'entrée/sortie appliqués par assembler_video, sans dépendre d'un vrai
+    fichier audio."""
+    nb_echantillons = int(duree * FPS_AUDIO)
+    with wave.open(str(chemin), "wb") as fichier_wav:
+        fichier_wav.setnchannels(1)
+        fichier_wav.setsampwidth(2)
+        fichier_wav.setframerate(FPS_AUDIO)
+        fichier_wav.writeframes(struct.pack("<h", amplitude) * nb_echantillons)
     return chemin
 
 
@@ -178,3 +192,25 @@ def test_assembler_video_mouvement_actif_alterne_le_zoom_par_plan(tmp_path):
 
     zooms = [kwargs.get("zoom") for _, kwargs in espion.call_args_list]
     assert zooms == ["avant", "arriere", "avant"]
+
+
+# --- Fondus d'entrée/sortie de la musique (PLAN Phase 10) -------------------
+
+
+def test_assembler_video_musique_a_un_fondu_dentree_et_de_sortie(tmp_path):
+    duree_totale = 6.0
+    plans = [Plan(numero=1, texte="Un plan")]
+    chemins_images = {1: _creer_image(tmp_path / "image_1.png")}
+    chemins_voix = {1: _creer_voix_silencieuse(tmp_path / "voix_1.wav", duree_totale)}
+    chemin_musique = _creer_musique_amplitude_constante(tmp_path / "musique.wav", duree_totale)
+    chemin_sortie = tmp_path / "video_fondu.mp4"
+
+    assembler_video(plans, chemins_images, chemins_voix, chemin_musique, chemin_sortie)
+
+    with VideoFileClip(str(chemin_sortie)) as video_produite:
+        amplitude_debut = np.abs(video_produite.audio.subclipped(0.05, 0.15).to_soundarray(fps=FPS_AUDIO)).mean()
+        amplitude_milieu = np.abs(video_produite.audio.subclipped(3.0, 3.1).to_soundarray(fps=FPS_AUDIO)).mean()
+        amplitude_fin = np.abs(video_produite.audio.subclipped(5.8, 5.9).to_soundarray(fps=FPS_AUDIO)).mean()
+
+    assert amplitude_debut < amplitude_milieu * 0.5, "pas de fondu d'entrée détecté"
+    assert amplitude_fin < amplitude_milieu * 0.5, "pas de fondu de sortie détecté"
