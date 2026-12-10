@@ -30,6 +30,7 @@ def test_duree_hors_tolerance_regenere_le_script_et_revalide_avant_la_voix(tmp_p
         patch("fabrique.cli.generer_images_pour_plans", return_value={1: tmp_path / "i1.png"}) as images_mock,
         patch("fabrique.cli.valider_et_regenerer_images", return_value=True),
         patch("fabrique.cli.choisir_musique", return_value=None),
+        patch("fabrique.cli.verifier_licences_musique"),
         patch("fabrique.cli.assembler_video", side_effect=lambda *a, **k: a[-1].write_bytes(b"x") or a[-1]),
     ):
         from fabrique.cli import main
@@ -64,6 +65,7 @@ def test_duree_toujours_hors_tolerance_apres_correction_arrete_sans_image_ni_vid
         patch("fabrique.cli.duree_audio", side_effect=[45.0, 44.0]),
         patch("fabrique.cli.generer_images_pour_plans") as images_mock,
         patch("fabrique.cli.assembler_video") as video_mock,
+        patch("fabrique.cli.verifier_licences_musique"),
     ):
         from fabrique.cli import main
 
@@ -90,6 +92,7 @@ def test_abandon_pendant_la_validation_du_script_corrige_arrete_proprement(tmp_p
         patch("fabrique.cli.generer_voix_pour_plans", return_value={1: tmp_path / "v1.mp3"}) as voix_mock,
         patch("fabrique.cli.duree_audio", return_value=45.0),
         patch("fabrique.cli.generer_images_pour_plans") as images_mock,
+        patch("fabrique.cli.verifier_licences_musique"),
     ):
         from fabrique.cli import main
 

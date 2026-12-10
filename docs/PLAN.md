@@ -288,6 +288,52 @@ L'utilisateur peut désactiver complètement les sous-titres pour une production
 
 ---
 
+## Phase 10 : mouvement des images + musique de fond
+
+**User stories** : 10, 11, 12
+
+### Ce qu'on livre
+
+A. **Mouvement des images (effet Ken Burns)** : chaque image est animée d'un zoom lent (~8 % sur la durée du plan), avec moviepy — aucun appel fournisseur, donc aucun coût supplémentaire. Le sens du zoom alterne d'un plan à l'autre (avant / arrière), pas de panoramique. Le mouvement est désactivable par l'option CLI `--sans-mouvement` ; sans précision, il reste actif par défaut. Il reste confiné à la zone image telle que définie par la Phase 4 : il ne déborde jamais dans la zone sous-titre, avec ou sans sous-titres (`--sans-sous-titres`), quelle que soit la position (`--position-sous-titre`) ou le style (`--style-sous-titre`) choisis.
+
+B. **Musique de fond** : une piste est choisie au hasard dans `assets/music` par défaut (actuellement vide), jouée à un volume bas sous la voix (`VOLUME_MUSIQUE = 0.2`, conservé), avec un fondu d'entrée de 1 s et un fondu de sortie de 2 s, en dur. L'option `--musique NOM` impose une piste précise ; l'option `--sans-musique` coupe la musique même si des pistes sont disponibles. Si la piste choisie est plus courte que la vidéo, elle est bouclée (comportement actuel, `AudioLoop`) et le fondu de sortie s'applique à la fin de la vidéo, après la boucle. Seule de la musique choisie et déposée par l'utilisateur est utilisée — musique IA acceptée pour les tests uniquement ; toute publication reste soumise à la vérification des conditions d'usage du fournisseur et à la déclaration IA dans YouTube Studio. `assets/music/LICENCES.md` tient un tableau à colonnes fixes (fichier, titre, auteur, URL, licence, date) avec une ligne par piste présente dans le dossier ; une piste sans ligne correspondante arrête la production avec un message clair, avant l'assemblage de la vidéo. Sans piste dans le dossier (et sans `--musique`), le comportement actuel est inchangé (vidéo produite sans musique, sans erreur — non-régression). Quand une musique est utilisée, un rappel d'une ligne invite à vérifier sa licence avant publication, affiché à chaque vidéo concernée.
+
+> Le zoom lent présent depuis la Phase 1 avait été retiré en Phase 4 pour garder le recadrage de l'image simple et fiable pendant la mise en place de la séparation des zones (voir note de la Phase 4). Cette phase le réintroduit, confiné à la zone image. Le choix d'une piste au hasard et le volume bas sont déjà en place dans le code actuel (`fabrique/music.py`, `VOLUME_MUSIQUE`) ; cette phase ajoute les fondus, le choix explicite (`--musique`/`--sans-musique`) et la traçabilité des licences.
+
+### Décisions de cadrage (2026-12-10)
+
+1. Zoom seul (~8 % sur la durée du plan), alternance zoom avant / zoom arrière d'un plan à l'autre. Pas de panoramique.
+2. Piste aléatoire par défaut ; `--musique NOM` pour en choisir une précisément ; `--sans-musique` pour couper.
+3. Fondus en dur : 1 s à l'entrée, 2 s à la sortie.
+4. `VOLUME_MUSIQUE = 0.2` conservé pour l'instant.
+5. Boucle conservée en secours si la piste est plus courte que la vidéo ; fondu de sortie appliqué à la fin de la vidéo (après la boucle).
+6. `LICENCES.md` au format tableau imposé (fichier, titre, auteur, URL, licence, date). Un test vérifie que chaque piste a sa ligne. Piste absente de `LICENCES.md` : arrêt avec un message clair en français, aucune vidéo produite.
+7. Rappel de vérification de licence : une ligne à chaque vidéo produite avec musique.
+
+### Critères d'acceptation
+
+- [ ] **P10-C1** : une vidéo produite sans précision affiche un zoom lent (~8 %) sur chaque image, sur toute sa durée à l'écran, dont le sens alterne d'un plan à l'autre.
+- [ ] **P10-C2** : l'utilisateur lance une production avec `--sans-mouvement`, les images restent fixes dans la vidéo produite.
+- [ ] **P10-C3** : avec le mouvement actif, la zone image reste dans sa zone (jamais rognée, jamais débordante) et la zone sous-titre n'est jamais affectée — vérifié avec sous-titres actifs (position haut et bas, les deux styles) et avec `--sans-sous-titres`.
+- [ ] **P10-C4** : l'utilisateur dépose des morceaux libres de droits référencés dans `LICENCES.md` dans `assets/music`, sans autre précision, la vidéo produite contient une de ces pistes en fond, à un volume nettement sous la voix, avec un fondu d'entrée (1 s) et un fondu de sortie (2 s) audibles.
+- [ ] **P10-C5** : l'utilisateur précise `--musique NOM`, la vidéo produite contient cette piste précise, pas une autre.
+- [ ] **P10-C6** : l'utilisateur précise `--sans-musique` alors que des pistes existent dans `assets/music`, la vidéo produite ne contient aucune musique.
+- [ ] **P10-C7** : une piste plus courte que la vidéo est bouclée pour couvrir toute sa durée, et le fondu de sortie reste audible à la toute fin, sans à-coup.
+- [ ] **P10-C8** : `assets/music/LICENCES.md` liste, pour chaque piste présente dans le dossier, une ligne avec fichier, titre, auteur, URL, licence et date ; une piste présente sans ligne correspondante arrête la production avant l'assemblage, avec un message clair en français, sans produire de vidéo.
+- [ ] **P10-C9** : aucun morceau déposé (et pas de `--musique`), la vidéo se produit normalement, sans musique, sans erreur — comportement identique à avant cette phase.
+- [ ] **P10-C10** : quand une musique est utilisée dans la vidéo produite, un rappel d'une ligne invite à vérifier sa licence avant publication.
+
+### Invariants
+
+- Le mouvement d'image ne déborde jamais de la zone image, quelle que soit la combinaison sous-titres actifs/inactifs, position, style (hérité de la Phase 4).
+- Aucune musique n'est générée automatiquement par l'outil ; seules des pistes déposées par l'utilisateur et référencées dans `LICENCES.md` sont utilisées — musique IA acceptée pour les tests uniquement, jamais garantie publiable sans vérification (hérité du PRD).
+
+## Bloquée par
+
+- Phase 9.
+
+---
+
 ## Observations non planifiées
 
 > Constatées en recette réelle, pas encore rattachées à une phase ni un critère — à qualifier via `/investigue` avant d'être planifiées.
@@ -300,4 +346,7 @@ L'utilisateur peut désactiver complètement les sous-titres pour une production
 - **Visuels recopiés depuis les exemples de la consigne** (essais réels, Phase 9) : Haiku recopie une des phrases d'exemple complètes de la consigne VISUEL de la Phase 8 (ex. « une tasse de café fumante posée sur un plan de travail ») même quand le texte du plan parle d'autre chose, au lieu de s'en inspirer. **Traité par P9-C6** (catégories au lieu de phrases complètes recopiables, objet exigé lié au texte du plan).
 - **Signaler la raison d'un refus d'image** (amélioration possible) : aujourd'hui, refuser une image lors de la validation humaine n'enregistre pas pourquoi (objet inventé hors sujet, texte/logo parasite, autre). Consigner cette raison aiderait à quantifier la fréquence du défaut ci-dessus dans la durée.
 - **Message « N dossiers inachevés trouvés » bruyant avec d'anciens essais** (constaté le 2026-12-06, Phase 5, essais réels de reprise) : `trouver_dossiers_pour_sujet` retrouve tous les dossiers inachevés pour un sujet, y compris de vieux essais de développement jamais nettoyés — le message annonçant combien de dossiers correspondent devient bruyant/peu lisible une fois `output/` chargé d'historique. Amélioration possible à prévoir plus tard : ignorer les dossiers inachevés au-delà d'une certaine ancienneté, ou ne compter que ceux du jour, sans changer le choix du plus récent (déjà correct). **Traité par P8-C4** (fenêtre de 7 jours configurable).
+- **Rendu plus lent avec le mouvement Ken Burns** (essai réel du 2026-12-10, Phase 10) : le rendu local avec zoom est environ 1,9 fois plus lent que sans zoom (31 s contre 60 s pour 9 s de vidéo, mesure locale, aucun coût API). Coût CPU connu et accepté pour l'instant ; à surveiller si les productions s'allongent nettement (durées visées plus longues, plus de plans).
+- **Flux ajoute parfois une fausse signature d'illustrateur sur les images** (essai réel du 2026-12-10, Phase 10, 2 cas en une session) : un élément visuel ressemblant à une signature d'artiste apparaît sur certaines images, sans rapport avec le VISUEL demandé — même famille de défaut que le texte/logo parasite déjà connu (voir ci-dessus), mais une variante distincte (signature, pas un mot ou un chiffre lisible). Piste d'amélioration possible : étendre le gabarit d'image pour l'exclure explicitement. Pas encore qualifié via `/investigue`, traitement volontairement reporté à une phase ultérieure, pas en cours.
+- **Marge latérale des sous-titres parfois serrée sur la 2e ligne** (essai réel du 2026-12-10, Phase 10) : sur certains sous-titres de 2 lignes, la marge latérale restante paraît serrée sur la seconde ligne. Sans impact constaté sur la lisibilité à ce stade ; à surveiller lors des prochains essais réels.
 - **« tout accepter » tapé par erreur à la place de « accepter »** (constaté le 2026-12-07, Phase 6, test réel) : pendant la validation d'une image, taper « tout accepter » au lieu de « accepter » valide d'un coup l'image courante et toutes les suivantes sans possibilité de revenir en arrière — un risque de faute de frappe qui saute la validation humaine sur des images jamais vues. Amélioration possible à prévoir plus tard : redemander une confirmation explicite avant d'activer « tout accepter » (ex. retaper « tout accepter » une seconde fois, ou un message intermédiaire « sûr ? »), sans toucher à la validation image par image existante. **Traité par P8-C5** (message explicite + confirmation par « oui »).

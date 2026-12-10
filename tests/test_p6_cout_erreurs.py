@@ -36,6 +36,7 @@ def _patches_bout_en_bout():
         patch("fabrique.cli.generer_images_pour_plans", return_value={1: "img1"}),
         patch("fabrique.cli.valider_et_regenerer_images", return_value=True),
         patch("fabrique.cli.choisir_musique", return_value=None),
+        patch("fabrique.cli.verifier_licences_musique"),
         patch("fabrique.cli.assembler_video", side_effect=fausse_assembler_video),
     ]
 
@@ -434,7 +435,8 @@ def test_confirmation_bloquante_au_dela_de_2x_le_budget_refus_narrete_les_images
                     with patch("fabrique.cli.generer_voix_pour_plans", return_value={1: "voix1"}):
                         with patch("fabrique.cli.duree_audio", return_value=30.0):
                             with patch("fabrique.cli.generer_images_pour_plans") as images_mock:
-                                code = main(["--sujet", "les abeilles du jardin"])
+                                with patch("fabrique.cli.verifier_licences_musique"):
+                                    code = main(["--sujet", "les abeilles du jardin"])
 
     assert code == 0
     input_mock.assert_called_once()
@@ -521,6 +523,7 @@ def test_cout_json_dun_lancement_precedent_nest_jamais_ecrase_par_une_reprise(tm
         patch("fabrique.cli.generer_images_pour_plans", return_value={1: dossier / "image_plan_1.png"}),
         patch("fabrique.cli.valider_et_regenerer_images", return_value=True),
         patch("fabrique.cli.choisir_musique", return_value=None),
+        patch("fabrique.cli.verifier_licences_musique"),
         patch("fabrique.cli.assembler_video", side_effect=lambda *a, **k: a[-1].write_bytes(b"x") or a[-1]),
     ):
         code = main(["--sujet", "les abeilles du jardin"])

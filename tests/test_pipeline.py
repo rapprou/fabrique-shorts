@@ -29,6 +29,7 @@ def _patches_bout_en_bout():
         patch("fabrique.cli.generer_images_pour_plans", return_value={1: "img1", 2: "img2"}),
         patch("fabrique.cli.valider_et_regenerer_images", return_value=True),
         patch("fabrique.cli.choisir_musique", return_value=None),
+        patch("fabrique.cli.verifier_licences_musique"),
         patch("fabrique.cli.assembler_video", side_effect=fausse_assembler_video),
     ]
 
@@ -88,6 +89,7 @@ def test_abandonner_le_script_ne_produit_aucune_video(tmp_path, capsys, monkeypa
         patch("fabrique.cli.demander_validation", return_value="a"),
         patch("fabrique.cli.generer_voix_pour_plans") as voix_mock,
         patch("fabrique.cli.generer_images_pour_plans") as images_mock,
+        patch("fabrique.cli.verifier_licences_musique"),
     ):
         from fabrique.cli import main
 

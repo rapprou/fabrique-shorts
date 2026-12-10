@@ -11,3 +11,10 @@ venv/
 # dossier de travail de la production (déjà ignoré via output/), ce motif reste en
 # sécurité pour tout fichier qui apparaîtrait ailleurs (ex. à la racine).
 *TEMP_MPY_*
+
+# Pistes de assets/music (PLAN Phase 10) : jamais committées par erreur, quelle que
+# soit leur licence — seul assets/music/LICENCES.md (suivi) trace ce qui est déposé.
+assets/music/*.mp3
+assets/music/*.wav
+assets/music/*.ogg
+assets/music/*.m4a

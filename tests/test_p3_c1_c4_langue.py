@@ -24,6 +24,7 @@ def test_p3_c1_production_en_espagnol_transmet_la_langue_au_script(tmp_path, mon
         patch("fabrique.cli.generer_images_pour_plans", return_value={1: tmp_path / "i1.png"}),
         patch("fabrique.cli.valider_et_regenerer_images", return_value=True),
         patch("fabrique.cli.choisir_musique", return_value=None),
+        patch("fabrique.cli.verifier_licences_musique"),
         patch("fabrique.cli.assembler_video", side_effect=lambda *a, **k: a[-1].write_bytes(b"x") or a[-1]),
     ):
         from fabrique.cli import main
@@ -48,6 +49,7 @@ def test_p3_c2_production_en_espagnol_utilise_la_voix_espagnole_par_defaut(tmp_p
         patch("fabrique.cli.generer_images_pour_plans", return_value={1: tmp_path / "i1.png"}),
         patch("fabrique.cli.valider_et_regenerer_images", return_value=True),
         patch("fabrique.cli.choisir_musique", return_value=None),
+        patch("fabrique.cli.verifier_licences_musique"),
         patch("fabrique.cli.assembler_video", side_effect=lambda *a, **k: a[-1].write_bytes(b"x") or a[-1]),
     ):
         from fabrique.cli import main
@@ -72,6 +74,7 @@ def test_p3_c3_sans_langue_precisee_le_francais_reste_inchange(tmp_path, monkeyp
         patch("fabrique.cli.generer_images_pour_plans", return_value={1: tmp_path / "i1.png"}),
         patch("fabrique.cli.valider_et_regenerer_images", return_value=True),
         patch("fabrique.cli.choisir_musique", return_value=None),
+        patch("fabrique.cli.verifier_licences_musique"),
         patch("fabrique.cli.assembler_video", side_effect=lambda *a, **k: a[-1].write_bytes(b"x") or a[-1]),
     ):
         from fabrique.cli import main
@@ -106,6 +109,7 @@ def test_production_en_espagnol_hors_tolerance_utilise_le_debit_espagnol_des_le_
         patch("fabrique.cli.generer_images_pour_plans", return_value={1: tmp_path / "i1.png"}),
         patch("fabrique.cli.valider_et_regenerer_images", return_value=True),
         patch("fabrique.cli.choisir_musique", return_value=None),
+        patch("fabrique.cli.verifier_licences_musique"),
         patch("fabrique.cli.assembler_video", side_effect=lambda *a, **k: a[-1].write_bytes(b"x") or a[-1]),
     ):
         from fabrique.cli import main

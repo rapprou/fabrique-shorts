@@ -7,7 +7,7 @@ from pathlib import Path
 from fabrique import config, couts, images, script, video, voice, workdir
 from fabrique.images import generer_images_pour_plans, images_manquantes, valider_et_regenerer_images
 from fabrique.logs import FournisseurError, log_erreur, log_etape
-from fabrique.music import choisir_musique
+from fabrique.music import PisteIntrouvableError, PisteSansLicenceError, choisir_musique, verifier_licences_musique
 from fabrique.script import (
     ScriptTronqueError,
     afficher_script,
@@ -81,6 +81,20 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         action="store_true",
         help="Affiche les styles de sous-titres disponibles et quitte.",
     )
+    parser.add_argument(
+        "--sans-mouvement",
+        action="store_true",
+        help="Désactive le zoom lent (Ken Burns) sur les images : elles restent fixes (PLAN Phase 10).",
+    )
+    groupe_musique = parser.add_mutually_exclusive_group()
+    groupe_musique.add_argument(
+        "--musique", default=None, help="Nom (avec ou sans extension) d'une piste précise dans assets/music/."
+    )
+    groupe_musique.add_argument(
+        "--sans-musique",
+        action="store_true",
+        help="Coupe la musique de fond, même si des pistes existent dans assets/music/.",
+    )
     args = parser.parse_args(argv)
     if not args.lister_voix and not args.lister_styles_sous_titre and not args.sujet:
         parser.error("--sujet est requis (sauf avec --lister-voix ou --lister-styles-sous-titre).")
@@ -119,6 +133,19 @@ def _erreurs_fournisseurs() -> list[str]:
         )
         if erreur
     ]
+
+
+def _erreur_musique(nom: str | None) -> str | None:
+    """Vérifie qu'une piste demandée explicitement (--musique, PLAN Phase 10) existe
+    avant tout appel payant — même esprit que _cles_manquantes/_erreurs_fournisseurs.
+    nom=None (choix aléatoire ou --sans-musique) : rien à vérifier ici."""
+    if nom is None:
+        return None
+    try:
+        choisir_musique(nom=nom)
+    except PisteIntrouvableError as exc:
+        return str(exc)
+    return None
 
 
 _MOTIF_MOT = re.compile(r"[^\W\d_]+", re.UNICODE)
@@ -345,6 +372,9 @@ def _poursuivre_production(
     sous_titres_actifs: bool = True,
     position_sous_titre: str = video.POSITION_PAR_DEFAUT,
     style_sous_titre: str = video.STYLE_PAR_DEFAUT,
+    mouvement_actif: bool = True,
+    musique_nom: str | None = None,
+    sans_musique: bool = False,
 ) -> int:
     log_etape("Génération de la voix off...")
     chemins_voix = generer_voix_pour_plans(plans, dossier, voix, forcer=forcer_voix)
@@ -436,9 +466,12 @@ def _poursuivre_production(
         return 0
 
     log_etape("Sélection de la musique...")
-    chemin_musique = choisir_musique()
-    if chemin_musique is None:
-        log_etape("Aucun morceau trouvé dans assets/music/ — la vidéo sera produite sans musique.")
+    if sans_musique:
+        chemin_musique = None
+    else:
+        chemin_musique = choisir_musique(nom=musique_nom)
+        if chemin_musique is None:
+            log_etape("Aucun morceau trouvé dans assets/music/ — la vidéo sera produite sans musique.")
 
     log_etape("Assemblage de la vidéo...")
     chemin_sortie = dossier / workdir.VIDEO_FILENAME
@@ -451,6 +484,7 @@ def _poursuivre_production(
         sous_titres_actifs=sous_titres_actifs,
         position_sous_titre=position_sous_titre,
         style=style_sous_titre,
+        mouvement_actif=mouvement_actif,
     )
 
     cout_final = couts.cout_total_eur(dossier)
@@ -463,6 +497,11 @@ def _poursuivre_production(
             "Pense à cocher « contenu généré par IA » dans YouTube Studio avant de "
             "publier (images réalistes, fournisseur OpenAI)."
         )
+    if chemin_musique is not None:
+        # PLAN Phase 10 : rappel à chaque vidéo utilisant une musique de fond, même si
+        # sa licence est déjà référencée dans assets/music/LICENCES.md (ce rappel porte
+        # sur la vérification avant publication, pas sur la présence de la ligne).
+        print("Pense à vérifier la licence de la musique utilisée avant publication.")
     if cout_final > config.BUDGET_EUR_PAR_VIDEO:
         print(f"Avertissement : ce coût estimé dépasse le budget de {config.BUDGET_EUR_PAR_VIDEO:.2f} €/vidéo.")
     return 0
@@ -524,6 +563,17 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Erreur — {exc}", file=sys.stderr)
         return 1
 
+    if not args.sans_musique:
+        erreur_musique = _erreur_musique(args.musique)
+        if erreur_musique:
+            print(f"Erreur — {erreur_musique}", file=sys.stderr)
+            return 1
+        try:
+            verifier_licences_musique()
+        except PisteSansLicenceError as exc:
+            print(f"Erreur — {exc}", file=sys.stderr)
+            return 1
+
     try:
         decision = _decider_dossier(sujet, duree_visee, args.langue, args.voix, args.nouveau)
 
@@ -584,6 +634,9 @@ def main(argv: list[str] | None = None) -> int:
                     sous_titres_actifs=not args.sans_sous_titres,
                     position_sous_titre=args.position_sous_titre,
                     style_sous_titre=args.style_sous_titre,
+                    mouvement_actif=not args.sans_mouvement,
+                    musique_nom=args.musique,
+                    sans_musique=args.sans_musique,
                 )
 
         # decision.action == "nouveau" : soit rien ne correspond à ce sujet, soit
@@ -629,6 +682,9 @@ def main(argv: list[str] | None = None) -> int:
                 sous_titres_actifs=not args.sans_sous_titres,
                 position_sous_titre=args.position_sous_titre,
                 style_sous_titre=args.style_sous_titre,
+                mouvement_actif=not args.sans_mouvement,
+                musique_nom=args.musique,
+                sans_musique=args.sans_musique,
             )
 
     except FournisseurError as exc:
