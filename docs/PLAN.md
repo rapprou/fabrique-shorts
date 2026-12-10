@@ -288,6 +288,49 @@ L'utilisateur peut désactiver complètement les sous-titres pour une production
 
 ---
 
+## Phase 10 : mouvement des images + musique de fond
+
+**User stories** : 10, 11, 12
+
+### Ce qu'on livre
+
+A. **Mouvement des images (effet Ken Burns)** : chaque image est animée d'un léger zoom ou déplacement lent pendant toute sa durée à l'écran, avec moviepy — aucun appel fournisseur, donc aucun coût supplémentaire. Le mouvement est désactivable par une option CLI (par exemple `--sans-mouvement`) ; sans précision, le mouvement reste actif par défaut. Il reste confiné à la zone image telle que définie par la Phase 4 : il ne déborde jamais dans la zone sous-titre, avec ou sans sous-titres (`--sans-sous-titres`), quelle que soit la position (`--position-sous-titre`) ou le style (`--style-sous-titre`) choisis.
+
+B. **Musique de fond** : une piste est choisie dans `assets/music` (actuellement vide), jouée à un volume bas sous la voix, avec un fondu d'entrée et un fondu de sortie. Seule de la musique libre de droits, choisie et déposée par l'utilisateur, est utilisée — jamais de musique générée par IA. `assets/music/LICENCES.md` liste, pour chaque piste déposée, l'URL de sa source et sa licence. Sans piste dans le dossier, le comportement actuel est inchangé (vidéo produite sans musique, sans erreur — non-régression). Quand une musique est utilisée, un rappel d'une ligne invite à vérifier sa licence avant publication.
+
+> Le zoom lent présent depuis la Phase 1 avait été retiré en Phase 4 pour garder le recadrage de l'image simple et fiable pendant la mise en place de la séparation des zones (voir note de la Phase 4). Cette phase le réintroduit, confiné à la zone image. Le choix d'une piste au hasard, le volume bas et les fondus sont déjà décrits dans `docs/PRD.md` (user stories 11-12) ; cette phase ajoute les fondus (absents du code actuel, qui applique déjà un volume réduit) et la traçabilité des licences.
+
+### Critères d'acceptation
+
+- [ ] **P10-C1** : une vidéo produite sans précision affiche un léger zoom ou déplacement sur chaque image, sur toute sa durée à l'écran.
+- [ ] **P10-C2** : l'utilisateur lance une production avec l'option de désactivation du mouvement, les images restent fixes dans la vidéo produite.
+- [ ] **P10-C3** : avec le mouvement actif, la zone image reste dans sa zone (jamais rognée, jamais débordante) et la zone sous-titre n'est jamais affectée — vérifié avec sous-titres actifs (position haut et bas, les deux styles) et avec `--sans-sous-titres`.
+- [ ] **P10-C4** : l'utilisateur dépose un morceau libre de droits dans `assets/music`, la vidéo produite contient ce morceau en fond, à un volume nettement sous la voix, avec un fondu audible en entrée et en sortie.
+- [ ] **P10-C5** : `assets/music/LICENCES.md` liste, pour chaque piste présente dans le dossier, l'URL de sa source et sa licence.
+- [ ] **P10-C6** : aucun morceau déposé, la vidéo se produit normalement, sans musique, sans erreur — comportement identique à avant cette phase.
+- [ ] **P10-C7** : quand une musique est utilisée dans la vidéo produite, un rappel d'une ligne invite à vérifier sa licence avant publication.
+
+### Invariants
+
+- Le mouvement d'image ne déborde jamais de la zone image, quelle que soit la combinaison sous-titres actifs/inactifs, position, style (hérité de la Phase 4).
+- Aucune musique n'est générée automatiquement ; seules des pistes déposées par l'utilisateur, libres de droits, sont utilisées (hérité du PRD).
+
+### Questions ouvertes (à trancher avant de coder)
+
+- Amplitude et type de mouvement : zoom seul, ou aussi un panoramique ? Faut-il varier le mouvement d'un plan à l'autre dans une même vidéo, ou garder un seul mouvement cohérent pour toute la vidéo ?
+- Faut-il pouvoir choisir le morceau par son nom (option CLI), ou le choix reste-t-il toujours aléatoire dans `assets/music` ?
+- Durée des fondus d'entrée/sortie : valeur fixe en dur, ou réglage de configuration ?
+- Volume de la musique : garder la valeur actuelle (`VOLUME_MUSIQUE = 0.2` dans `fabrique/video.py`), ou la revoir à cette occasion ?
+- Si la piste choisie est plus courte que la vidéo, faut-il la boucler (déjà fait aujourd'hui via `AudioLoop`) même avec les fondus, ou couper la boucle avant le fondu de sortie pour éviter un à-coup audible ?
+- `LICENCES.md` : format libre, ou gabarit imposé (une ligne par piste avec un format fixe) ? Qui vérifie qu'il reste à jour quand une piste est ajoutée ou retirée — un test de contenu (comme `test_providers_doc.py` pour les fournisseurs), ou une vérification manuelle ?
+- Le rappel de vérification de licence : affiché à chaque vidéo avec musique, ou seulement une fois par session ?
+
+## Bloquée par
+
+- Phase 9.
+
+---
+
 ## Observations non planifiées
 
 > Constatées en recette réelle, pas encore rattachées à une phase ni un critère — à qualifier via `/investigue` avant d'être planifiées.
