@@ -15,7 +15,7 @@ PLANS_EXEMPLE = [
 
 
 def _patches_bout_en_bout():
-    def fausse_assembler_video(plans, chemins_images, chemins_voix, chemin_musique, chemin_sortie):
+    def fausse_assembler_video(plans, chemins_images, chemins_voix, chemin_musique, chemin_sortie, **kwargs):
         chemin_sortie.write_bytes(b"faux-mp4")
         return chemin_sortie
 

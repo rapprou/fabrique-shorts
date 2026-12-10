@@ -76,7 +76,16 @@
 | P8-C4 | Dossiers inachevés de plus de 7 jours (configurable) non comptés dans le message, choix du plus récent inchangé | `tests/test_workdir.py::test_candidats_recents_*` (4 cas) + `tests/test_p8_visuels_et_ux.py::test_dossier_ancien_nest_plus_compte_dans_le_message_mais_reste_repris_si_seul` + `test_deux_dossiers_recents_annoncent_toujours_le_nombre` |
 | P8-C5 | « tout accepter » demande une confirmation explicite (« oui ») avant d'être activé | `tests/test_p8_visuels_et_ux.py::test_tout_accepter_affiche_un_message_et_demande_oui` + `test_tout_accepter_refuse_revient_a_la_validation_image_par_image` + `test_tout_accepter_refuse_ne_regenere_pas_limage_a_tort` + `test_tout_accepter_confirme_valide_les_images_suivantes_sans_redemander` |
 
-Couverture : 50/50 parcours (Phase 1 + Phase 2 + Phase 3 + Phase 4 + Phase 5 + Phase 6 + Phase 7 + Phase 8).
+| P9-C1 | Sous-titres désactivés → image en plein cadre, sans bandeau ni texte | `tests/test_mise_en_page.py::test_plan_en_clip_sans_sous_titres_occupe_tout_le_cadre` + `tests/test_p9_sous_titres_et_visuels.py::test_sans_sous_titres_propage_a_assembler_video` |
+| P9-C2 | Rien précisé → comportement inchangé (sous-titres actifs, marge basse par défaut) | `tests/test_mise_en_page.py::test_plan_en_clip_sous_titres_actifs_par_defaut` + `test_plan_en_clip_position_bas_est_le_defaut` + `test_plan_en_clip_style_par_defaut_inchange` + `tests/test_p9_sous_titres_et_visuels.py::test_sous_titres_actifs_par_defaut_sans_loption` |
+| P9-C3 | Position différente demandée → bandeau à la position demandée | `tests/test_mise_en_page.py::test_plan_en_clip_position_haut_inverse_lordre_des_zones` + `test_plan_en_clip_position_haut_et_bas_ne_se_chevauchent_jamais` + `tests/test_p9_sous_titres_et_visuels.py::test_position_sous_titre_haut_propage_a_assembler_video` |
+| P9-C4 | Liste des styles disponibles, courte et lisible | `tests/test_mise_en_page.py::test_styles_sous_titre_expose_deux_styles_nommes` + `tests/test_p9_sous_titres_et_visuels.py::test_lister_styles_sous_titre_affiche_les_styles_et_quitte` |
+| P9-C5 | Style différent choisi → police/taille/couleur/bandeau visiblement différents | `tests/test_mise_en_page.py::test_style_contraste_a_un_texte_plus_grand_et_un_bandeau_different` + `test_plan_en_clip_style_contraste_change_la_hauteur_de_la_zone_sous_titre` + `tests/test_p9_sous_titres_et_visuels.py::test_style_sous_titre_contraste_propage_a_assembler_video` |
+| P9-C6 | VISUEL décrit un objet concret lié au texte du plan, catégories variées (pas des phrases recopiables) | `tests/test_script.py::test_prompt_systeme_visuel_naffiche_plus_les_phrases_dexemple_recopiables` + `test_prompt_systeme_visuel_donne_des_categories_pas_des_phrases_completes` + `test_prompt_systeme_visuel_exige_un_lien_avec_le_texte_du_plan` |
+| P9-C7 | Bande grise OpenAI qualifiée et corrigée si c'est un défaut de mise en page | `tests/test_mise_en_page.py::test_couleur_fond_image_repli_utilise_la_moyenne_du_bord_si_aucune_couleur_dominante` + `test_couleur_moyenne_bord_sur_bord_uniforme_retourne_cette_couleur` + `test_couleur_fond_image_couleur_dominante_simple_reste_inchangee_malgre_le_correctif` |
+| P9-C8 | Rappel YouTube Studio affiché à la fin si IMAGE_PROVIDER=openai | `tests/test_p9_sous_titres_et_visuels.py::test_rappel_youtube_studio_affiche_si_image_provider_openai` + `test_rappel_youtube_studio_absent_si_image_provider_fal_par_defaut` |
+
+Couverture : 58/58 parcours (Phase 1 + Phase 2 + Phase 3 + Phase 4 + Phase 5 + Phase 6 + Phase 7 + Phase 8 + Phase 9).
 
 ### Invariants de sécurité des images (Phase 1, vérifiés avec la Phase 2)
 
@@ -121,6 +130,15 @@ Couverture : 50/50 parcours (Phase 1 + Phase 2 + Phase 3 + Phase 4 + Phase 5 + P
 | `cout.json` n'est jamais écrasé : chaque appel s'ajoute, le total cumule à travers plusieurs lancements du même dossier (survit à la reprise, Phase 5) | `tests/test_p6_cout_erreurs.py::test_enregistrer_saccumule_sans_ecraser_les_entrees_precedentes` + `test_cout_json_dun_lancement_precedent_nest_jamais_ecrase_par_une_reprise` + confirmé en réel |
 | Le coût affiché est toujours libellé comme une estimation, jamais présenté comme une facture réelle | `tests/test_p6_cout_erreurs.py::test_cout_final_affiche_et_libelle_comme_une_estimation` |
 | Annonce informative (non bloquante) avant les images ; confirmation bloquante seulement au-delà d'un multiple configurable du budget | `tests/test_p6_cout_erreurs.py::test_annonce_informative_avant_images_toujours_affichee` + `test_avertissement_simple_sous_le_seuil_de_blocage_ne_bloque_pas` + `test_confirmation_bloquante_au_dela_de_2x_le_budget_refus_narrete_les_images` + `test_confirmation_bloquante_au_dela_de_2x_le_budget_acceptee_continue` + `test_seuil_de_blocage_suit_le_multiplicateur_configure` + confirmé en réel |
+
+### Invariants de sous-titres et visuels (Phase 9)
+
+| Invariant | Test |
+|---|---|
+| Les zones image et sous-titre ne se chevauchent jamais, quelle que soit la position choisie (bas ou haut) | `tests/test_mise_en_page.py::test_plan_en_clip_position_haut_et_bas_ne_se_chevauchent_jamais` |
+| Comportement strictement inchangé si aucun des nouveaux réglages (sous-titres, position, style) n'est précisé | `tests/test_mise_en_page.py::test_plan_en_clip_sous_titres_actifs_par_defaut` + `test_plan_en_clip_position_bas_est_le_defaut` + `test_plan_en_clip_style_par_defaut_inchange` |
+| Le chemin « couleur dominante » (fal.ai) n'est jamais affecté par le nouveau repli « couleur moyenne du bord » | `tests/test_mise_en_page.py::test_couleur_fond_image_couleur_dominante_simple_reste_inchangee_malgre_le_correctif` |
+| Au plus 2 styles de sous-titres nommés, une seule police pour les deux | `tests/test_mise_en_page.py::test_styles_sous_titre_expose_deux_styles_nommes` |
 
 ### Invariants de visuels et UX (Phase 8)
 
@@ -237,6 +255,10 @@ Aucune clé OpenAI n'est disponible chez l'utilisateur à ce jour : la branche `
 ### Phase 8 (visuels concrets, UX) — pas d'essai réel disponible
 
 Vérifiée uniquement par la suite mockée (`tests/test_script.py`, `tests/test_images.py`, `tests/test_workdir.py`, `tests/test_p8_visuels_et_ux.py`) ; aucun appel payant effectué. Les critères P8-C1 à C3 (contenu du prompt) sont vérifiables sans appel réel et le sont. En revanche, l'hypothèse motivant le changement de style (un objet concret serait plus facile à rendre fidèlement par Flux schnell qu'un pictogramme abstrait, et réduirait l'« objets inventés hors sujet » noté en Phase 2/4) **n'est pas vérifiable sans un vrai appel au fournisseur d'images** — à confirmer par un essai réel dès que possible, et à noter dans `docs/PLAN.md` (Observations non planifiées) que l'hypothèse est confirmée, infirmée, ou à préciser.
+
+### Phase 9 (sous-titres, visuels, mise en page) — pas d'essai réel disponible
+
+Vérifiée uniquement par la suite mockée (`tests/test_script.py`, `tests/test_mise_en_page.py`, `tests/test_video.py`, `tests/test_p9_sous_titres_et_visuels.py`) ; aucun appel payant effectué. P9-C6 (consigne VISUEL par catégories) ne peut pas être confirmé sans un vrai appel au fournisseur de script (le défaut de recopiage qu'il corrige n'a été observé qu'en conditions réelles) ; P9-C7 (repli couleur) ne peut pas être confirmé visuellement sans une vraie image OpenAI, seule la logique de calcul (couleur moyenne du bord) est vérifiée par construction avec des images synthétiques aux couleurs connues. Les deux restent à confirmer par un essai réel dès que possible.
 
 ## Parcours
 

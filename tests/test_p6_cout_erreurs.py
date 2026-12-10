@@ -23,7 +23,7 @@ PLANS_EXEMPLE = [Plan(numero=1, texte="Un plan " + " ".join(["mot"] * 88) + ".",
 
 
 def _patches_bout_en_bout():
-    def fausse_assembler_video(plans, chemins_images, chemins_voix, chemin_musique, chemin_sortie):
+    def fausse_assembler_video(plans, chemins_images, chemins_voix, chemin_musique, chemin_sortie, **kwargs):
         chemin_sortie.write_bytes(b"faux-mp4")
         return chemin_sortie
 
@@ -521,7 +521,7 @@ def test_cout_json_dun_lancement_precedent_nest_jamais_ecrase_par_une_reprise(tm
         patch("fabrique.cli.generer_images_pour_plans", return_value={1: dossier / "image_plan_1.png"}),
         patch("fabrique.cli.valider_et_regenerer_images", return_value=True),
         patch("fabrique.cli.choisir_musique", return_value=None),
-        patch("fabrique.cli.assembler_video", side_effect=lambda *a: a[-1].write_bytes(b"x") or a[-1]),
+        patch("fabrique.cli.assembler_video", side_effect=lambda *a, **k: a[-1].write_bytes(b"x") or a[-1]),
     ):
         code = main(["--sujet", "les abeilles du jardin"])
 

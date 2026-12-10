@@ -45,13 +45,50 @@ def test_prompt_systeme_ne_contient_aucun_objet_porteur_de_texte():
         assert mot not in prompt_minuscule, f"'{mot}' ne devrait pas apparaître dans le prompt système (objet porteur de texte)"
 
 
-def test_prompt_systeme_visuel_donne_des_exemples_varies_de_domaines_differents():
-    # PLAN Phase 8 (P8-C1) : exemples volontairement variés et sans rapport entre eux,
-    # pour que le modèle ne recopie pas le même objet concret sur tous les plans.
+def test_prompt_systeme_visuel_naffiche_plus_les_phrases_dexemple_recopiables():
+    # PLAN Phase 9 (P9-C6) : défaut réel constaté — Haiku recopiait une phrase d'exemple
+    # complète de la Phase 8 (ex. "une tasse de café fumante posée sur un plan de
+    # travail") même quand le texte du plan parlait d'autre chose. Les phrases complètes
+    # sont remplacées par des catégories (voir test suivant) pour qu'il n'y ait plus rien
+    # à recopier mot pour mot.
     prompt_minuscule = PROMPT_SYSTEME.lower()
-    exemples_attendus = ("poêle", "valise", "vélo", "parapluie", "café", "guitare", "chaussures", "arrosoir")
-    presents = [mot for mot in exemples_attendus if mot in prompt_minuscule]
-    assert len(presents) >= 5, f"pas assez d'exemples variés dans la consigne VISUEL : {presents}"
+    anciennes_phrases = (
+        "poêle vide sur une plaque",
+        "valise ouverte sur un lit",
+        "chaussures de sport côte à côte",
+        "vélo appuyé contre un mur",
+        "arrosoir posé près de plantes",
+        "tasse de café fumante",
+        "parapluie fermé",
+        "guitare posée contre un mur",
+    )
+    for phrase in anciennes_phrases:
+        assert phrase not in prompt_minuscule, f"'{phrase}' ne devrait plus apparaître (phrase recopiable de la Phase 8)"
+
+
+def test_prompt_systeme_visuel_donne_des_categories_pas_des_phrases_completes():
+    # PLAN Phase 9 (P9-C6) : des catégories variées plutôt que des objets déjà choisis,
+    # pour que le modèle doive encore décider lui-même de l'objet précis.
+    prompt_minuscule = PROMPT_SYSTEME.lower()
+    categories_attendues = (
+        "ustensile",
+        "vêtement",
+        "accessoire",
+        "outil",
+        "aliment",
+        "instrument",
+        "plante",
+        "transport",
+    )
+    presents = [mot for mot in categories_attendues if mot in prompt_minuscule]
+    assert len(presents) >= 5, f"pas assez de catégories variées dans la consigne VISUEL : {presents}"
+
+
+def test_prompt_systeme_visuel_exige_un_lien_avec_le_texte_du_plan():
+    # PLAN Phase 9 (P9-C6) : l'objet doit être mentionné ou clairement suggéré par le
+    # texte du plan correspondant, pas choisi indépendamment de son contenu.
+    prompt_minuscule = PROMPT_SYSTEME.lower()
+    assert "suggéré par le texte" in prompt_minuscule or "mentionné" in prompt_minuscule
 
 
 def test_prompt_systeme_visuel_decrit_un_seul_objet_concret():

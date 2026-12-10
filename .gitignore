@@ -7,3 +7,7 @@ venv/
 .pytest_cache/
 .DS_Store
 .claude/verifie.json
+# Fichiers audio temporaires de moviepy (PLAN Phase 9) — désormais écrits dans le
+# dossier de travail de la production (déjà ignoré via output/), ce motif reste en
+# sécurité pour tout fichier qui apparaîtrait ailleurs (ex. à la racine).
+*TEMP_MPY_*
