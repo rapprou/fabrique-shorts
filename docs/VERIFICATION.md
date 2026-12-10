@@ -278,11 +278,23 @@ Vérifiée uniquement par la suite mockée (`tests/test_script.py`, `tests/test_
 
 Vérifiée uniquement par la suite mockée (`tests/test_script.py`, `tests/test_mise_en_page.py`, `tests/test_video.py`, `tests/test_p9_sous_titres_et_visuels.py`) ; aucun appel payant effectué. P9-C6 (consigne VISUEL par catégories) ne peut pas être confirmé sans un vrai appel au fournisseur de script (le défaut de recopiage qu'il corrige n'a été observé qu'en conditions réelles) ; P9-C7 (repli couleur) ne peut pas être confirmé visuellement sans une vraie image OpenAI, seule la logique de calcul (couleur moyenne du bord) est vérifiée par construction avec des images synthétiques aux couleurs connues. Les deux restent à confirmer par un essai réel dès que possible.
 
-### Phase 10 (mouvement, musique) — pas d'essai réel disponible
+### Test réel du 2026-12-10 (Phase 10)
 
-Vérifiée uniquement par la suite mockée (`tests/test_video.py`, `tests/test_mise_en_page.py`, `tests/test_music.py`, `tests/test_p10_mouvement_et_musique.py`) ; aucun appel payant effectué. Le zoom Ken Burns et les fondus audio sont vérifiés par construction (géométrie des pixels, enveloppe d'amplitude sur des fichiers synthétiques), jamais regardés/écoutés par l'utilisateur sur une vraie production. `Where_the_Light_Settles.mp3` (piste de test, générée par IA — voir `assets/music/LICENCES.md`) n'a jamais été utilisée dans une production réelle assemblée par cette vérification. À confirmer par un essai réel dès que possible : le zoom est visuellement perceptible et reste dans le cadre attendu, et les fondus sont audibles.
+Essai réel, branche `feat/phase-10` :
 
-Mesure de performance locale (hors vérification, rappel du commit `edef34b`) : sur un rendu de test (3 plans de 3 s), le zoom Ken Burns multiplie le temps de rendu local par ≈ 1,9 (31,7 s → 60,1 s) — coût CPU local, aucun appel payant.
+- **Zoom Ken Burns vu en conditions réelles** : le zoom lent est visible à l'écran sur les images produites, confiné à la zone image (P10-C1/C3). L'alternance zoom avant / zoom arrière d'un plan à l'autre a été confirmée visuellement sur plusieurs plans consécutifs (P10-C1).
+- **`--sans-mouvement` validé** : images fixes confirmées sur une production lancée avec cette option (P10-C2).
+- **Musique et fondus entendus** : la musique de fond est audible, à un volume qui ne couvre pas la voix off — `VOLUME_MUSIQUE = 0.2` jugé adapté en l'état (P10-C4) — avec un fondu d'entrée et un fondu de sortie perceptibles (P10-C7). Le rappel de vérification de licence a été vu à l'écran (P10-C10).
+- **`--sans-musique` validé** : vidéo produite sans aucune musique de fond malgré la présence d'une piste dans `assets/music` (P10-C6).
+- **Voix off** : restée audible et claire par-dessus la musique de fond.
+
+Mesure de performance locale (hors vérification, rappel du commit `edef34b`) : sur un rendu de test (3 plans de 3 s, 9 s de vidéo), le zoom Ken Burns multiplie le temps de rendu local par ≈ 1,9 (31 s sans zoom → 60 s avec zoom) — coût CPU local, aucun appel payant ; confirmé par l'utilisateur en conditions réelles.
+
+Constats UX (sans impact sur les critères, notés dans `docs/PLAN.md`, Observations non planifiées) :
+- Flux ajoute parfois une fausse signature d'illustrateur sur les images (2 cas constatés en une session) — variante distincte des défauts de texte/logo parasite déjà connus, piste d'amélioration du gabarit d'image à traiter séparément, pas en cours.
+- Marge latérale des sous-titres parfois serrée sur la 2e ligne — à surveiller.
+
+Ce test réel n'a pas nécessité de nouvel appel API payant pour cette vérification (résultats rapportés par l'utilisateur) ; il sert de preuve d'exécution en conditions réelles en complément de la suite mockée. `Where_the_Light_Settles.mp3` (piste de test, générée par IA — voir `assets/music/LICENCES.md`) a servi à cet essai ; rappel : usage de test uniquement, pas de publication sans vérification des conditions d'usage et déclaration IA dans YouTube Studio.
 
 ## Parcours
 
