@@ -85,7 +85,18 @@
 | P9-C7 | Bande grise OpenAI qualifiée et corrigée si c'est un défaut de mise en page | `tests/test_mise_en_page.py::test_couleur_fond_image_repli_utilise_la_moyenne_du_bord_si_aucune_couleur_dominante` + `test_couleur_moyenne_bord_sur_bord_uniforme_retourne_cette_couleur` + `test_couleur_fond_image_couleur_dominante_simple_reste_inchangee_malgre_le_correctif` |
 | P9-C8 | Rappel YouTube Studio affiché à la fin si IMAGE_PROVIDER=openai | `tests/test_p9_sous_titres_et_visuels.py::test_rappel_youtube_studio_affiche_si_image_provider_openai` + `test_rappel_youtube_studio_absent_si_image_provider_fal_par_defaut` |
 
-Couverture : 58/58 parcours (Phase 1 + Phase 2 + Phase 3 + Phase 4 + Phase 5 + Phase 6 + Phase 7 + Phase 8 + Phase 9).
+| P10-C1 | Rien précisé → zoom lent (~8 %) sur chaque image, sens alterné d'un plan à l'autre | `tests/test_video.py::test_direction_zoom_alterne_avant_arriere` + `test_appliquer_mouvement_zoom_avant_evolue_au_fil_du_temps` + `test_appliquer_mouvement_zoom_arriere_evolue_au_fil_du_temps` + `test_assembler_video_mouvement_actif_alterne_le_zoom_par_plan` + `tests/test_p10_mouvement_et_musique.py::test_mouvement_actif_par_defaut_sans_loption` |
+| P10-C2 | `--sans-mouvement` → images fixes | `tests/test_video.py::test_assembler_video_mouvement_desactive_par_defaut` + `tests/test_p10_mouvement_et_musique.py::test_sans_mouvement_propage_a_assembler_video` |
+| P10-C3 | Mouvement actif → zone image jamais rognée/débordante, zone sous-titre jamais affectée (sous-titres haut/bas, 2 styles, et sans sous-titres) | `tests/test_mise_en_page.py::test_plan_en_clip_zoom_ne_change_jamais_la_zone_sous_titre` + `test_plan_en_clip_zoom_reste_dans_les_dimensions_du_cadre` + `test_plan_en_clip_zoom_fonctionne_aussi_sans_sous_titres` + `test_plan_en_clip_zoom_fonctionne_avec_position_haut_et_les_deux_styles` |
+| P10-C4 | Pistes référencées déposées, rien précisé → une piste en fond, volume bas, fondus audibles | `tests/test_music.py::test_avec_morceaux_retourne_un_fichier_audio` + `tests/test_video.py::test_assembler_video_musique_a_un_fondu_dentree_et_de_sortie` |
+| P10-C5 | `--musique NOM` → cette piste précise utilisée | `tests/test_music.py::test_choisir_musique_par_nom_de_fichier` + `test_choisir_musique_par_nom_sans_extension` + `tests/test_p10_mouvement_et_musique.py::test_musique_nom_propage_a_choisir_musique` |
+| P10-C6 | `--sans-musique` → aucune musique même si des pistes existent | `tests/test_p10_mouvement_et_musique.py::test_sans_musique_najamais_appelle_choisir_musique` |
+| P10-C7 | Piste plus courte que la vidéo → bouclée, fondu de sortie à la toute fin de la vidéo | `tests/test_video.py::test_assembler_video_musique_plus_courte_est_bouclee_et_le_fondu_de_sortie_reste_a_la_fin` |
+| P10-C8 | Piste sans ligne dans `LICENCES.md` → arrêt avant l'assemblage, message clair, aucune vidéo | `tests/test_music.py::test_pistes_sans_licence_detecte_une_piste_orpheline` + `test_pistes_sans_licence_sans_fichier_licences_signale_tout` + `test_verifier_licences_musique_leve_si_une_piste_est_orpheline` + `tests/test_p10_mouvement_et_musique.py::test_piste_sans_licence_arrete_avant_tout_appel_payant` |
+| P10-C9 | Aucun morceau déposé (et pas de `--musique`) → vidéo produite normalement, sans musique, sans erreur (non-régression) | `tests/test_music.py::test_sans_morceau_retourne_none` + `test_verifier_licences_musique_dossier_vide_ne_leve_rien` + `test_verifier_licences_musique_dossier_absent_ne_leve_rien` |
+| P10-C10 | Musique utilisée → rappel d'une ligne invitant à vérifier la licence avant publication | `tests/test_p10_mouvement_et_musique.py::test_rappel_licence_affiche_si_musique_utilisee` + `test_rappel_licence_absent_sans_musique` + `test_rappel_licence_absent_avec_sans_musique` |
+
+Couverture : 68/68 parcours (Phase 1 + Phase 2 + Phase 3 + Phase 4 + Phase 5 + Phase 6 + Phase 7 + Phase 8 + Phase 9 + Phase 10).
 
 ### Invariants de sécurité des images (Phase 1, vérifiés avec la Phase 2)
 
@@ -130,6 +141,13 @@ Couverture : 58/58 parcours (Phase 1 + Phase 2 + Phase 3 + Phase 4 + Phase 5 + P
 | `cout.json` n'est jamais écrasé : chaque appel s'ajoute, le total cumule à travers plusieurs lancements du même dossier (survit à la reprise, Phase 5) | `tests/test_p6_cout_erreurs.py::test_enregistrer_saccumule_sans_ecraser_les_entrees_precedentes` + `test_cout_json_dun_lancement_precedent_nest_jamais_ecrase_par_une_reprise` + confirmé en réel |
 | Le coût affiché est toujours libellé comme une estimation, jamais présenté comme une facture réelle | `tests/test_p6_cout_erreurs.py::test_cout_final_affiche_et_libelle_comme_une_estimation` |
 | Annonce informative (non bloquante) avant les images ; confirmation bloquante seulement au-delà d'un multiple configurable du budget | `tests/test_p6_cout_erreurs.py::test_annonce_informative_avant_images_toujours_affichee` + `test_avertissement_simple_sous_le_seuil_de_blocage_ne_bloque_pas` + `test_confirmation_bloquante_au_dela_de_2x_le_budget_refus_narrete_les_images` + `test_confirmation_bloquante_au_dela_de_2x_le_budget_acceptee_continue` + `test_seuil_de_blocage_suit_le_multiplicateur_configure` + confirmé en réel |
+
+### Invariants de mouvement et musique (Phase 10)
+
+| Invariant | Test |
+|---|---|
+| Le mouvement d'image ne déborde jamais de la zone image, quelle que soit la combinaison sous-titres actifs/inactifs, position, style | `tests/test_mise_en_page.py::test_plan_en_clip_zoom_ne_change_jamais_la_zone_sous_titre` + `test_plan_en_clip_zoom_fonctionne_avec_position_haut_et_les_deux_styles` |
+| Aucune musique n'est générée automatiquement par l'outil ; seules des pistes déposées par l'utilisateur et référencées dans `LICENCES.md` sont utilisées | `tests/test_music.py::test_pistes_sans_licence_sans_fichier_licences_signale_tout` + `test_verifier_licences_musique_leve_si_une_piste_est_orpheline` |
 
 ### Invariants de sous-titres et visuels (Phase 9)
 
@@ -259,6 +277,12 @@ Vérifiée uniquement par la suite mockée (`tests/test_script.py`, `tests/test_
 ### Phase 9 (sous-titres, visuels, mise en page) — pas d'essai réel disponible
 
 Vérifiée uniquement par la suite mockée (`tests/test_script.py`, `tests/test_mise_en_page.py`, `tests/test_video.py`, `tests/test_p9_sous_titres_et_visuels.py`) ; aucun appel payant effectué. P9-C6 (consigne VISUEL par catégories) ne peut pas être confirmé sans un vrai appel au fournisseur de script (le défaut de recopiage qu'il corrige n'a été observé qu'en conditions réelles) ; P9-C7 (repli couleur) ne peut pas être confirmé visuellement sans une vraie image OpenAI, seule la logique de calcul (couleur moyenne du bord) est vérifiée par construction avec des images synthétiques aux couleurs connues. Les deux restent à confirmer par un essai réel dès que possible.
+
+### Phase 10 (mouvement, musique) — pas d'essai réel disponible
+
+Vérifiée uniquement par la suite mockée (`tests/test_video.py`, `tests/test_mise_en_page.py`, `tests/test_music.py`, `tests/test_p10_mouvement_et_musique.py`) ; aucun appel payant effectué. Le zoom Ken Burns et les fondus audio sont vérifiés par construction (géométrie des pixels, enveloppe d'amplitude sur des fichiers synthétiques), jamais regardés/écoutés par l'utilisateur sur une vraie production. `Where_the_Light_Settles.mp3` (piste de test, générée par IA — voir `assets/music/LICENCES.md`) n'a jamais été utilisée dans une production réelle assemblée par cette vérification. À confirmer par un essai réel dès que possible : le zoom est visuellement perceptible et reste dans le cadre attendu, et les fondus sont audibles.
+
+Mesure de performance locale (hors vérification, rappel du commit `edef34b`) : sur un rendu de test (3 plans de 3 s), le zoom Ken Burns multiplie le temps de rendu local par ≈ 1,9 (31,7 s → 60,1 s) — coût CPU local, aucun appel payant.
 
 ## Parcours
 

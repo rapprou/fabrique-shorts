@@ -214,3 +214,27 @@ def test_assembler_video_musique_a_un_fondu_dentree_et_de_sortie(tmp_path):
 
     assert amplitude_debut < amplitude_milieu * 0.5, "pas de fondu d'entrée détecté"
     assert amplitude_fin < amplitude_milieu * 0.5, "pas de fondu de sortie détecté"
+
+
+def test_assembler_video_musique_plus_courte_est_bouclee_et_le_fondu_de_sortie_reste_a_la_fin(tmp_path):
+    # PLAN Phase 10 (P10-C7) : une piste plus courte que la vidéo est bouclée pour
+    # couvrir toute sa durée, et le fondu de sortie s'applique à la fin de la VIDÉO
+    # (après la boucle), pas à la fin de la piste d'origine.
+    duree_totale = 6.0
+    duree_musique = 2.0  # bouclée 3 fois pour couvrir les 6s
+    plans = [Plan(numero=1, texte="Un plan")]
+    chemins_images = {1: _creer_image(tmp_path / "image_1.png")}
+    chemins_voix = {1: _creer_voix_silencieuse(tmp_path / "voix_1.wav", duree_totale)}
+    chemin_musique = _creer_musique_amplitude_constante(tmp_path / "musique.wav", duree_musique)
+    chemin_sortie = tmp_path / "video_bouclee.mp4"
+
+    assembler_video(plans, chemins_images, chemins_voix, chemin_musique, chemin_sortie)
+
+    with VideoFileClip(str(chemin_sortie)) as video_produite:
+        assert abs(video_produite.duration - duree_totale) < 0.3
+        # 3e répétition de la boucle (t=4.0s, bien après la fin de la piste d'origine à 2s).
+        amplitude_boucle = np.abs(video_produite.audio.subclipped(4.0, 4.1).to_soundarray(fps=FPS_AUDIO)).mean()
+        amplitude_fin = np.abs(video_produite.audio.subclipped(5.8, 5.9).to_soundarray(fps=FPS_AUDIO)).mean()
+
+    assert amplitude_boucle > 0, "la musique ne joue plus après la fin de la piste d'origine (boucle manquante)"
+    assert amplitude_fin < amplitude_boucle * 0.5, "pas de fondu de sortie à la toute fin de la vidéo"
