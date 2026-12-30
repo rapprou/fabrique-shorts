@@ -56,9 +56,3 @@ pytest tests/ -q
 
 404 tests automatisés, tous les fournisseurs (Anthropic, Google TTS, fal.ai,
 OpenAI) mockés : aucun coût ni clé d'API requise pour les faire tourner.
-
-## Note
-
-La succession des étapes (script → voix → images → assemblage) s'inspire de
-[ce projet de référence](https://recursos.skilio.com/fabrica-youtube/) ;
-ni son code, ni sa pile technique, ni son installation ne sont repris.
